@@ -3,7 +3,7 @@
 import { store, getState, newId } from "./store.js";
 import { $, esc, pad, todayISO, parseISO, diffDays, addDays, WD, WDL, fmtD, fmtDW, num, brl, parseNum, hhmm, dur, toH, nowHM, low,
   toast, openSheet, closeSheet, armed, ls, downloadFile, isMobile, ico } from "./util.js";
-import { geocode, roadRoute, fuelOnRoute, planFuel, distKm, along, lineKm, getPos, POS_ERR, placeName } from "./geo.js";
+import { geocode, roadRoute, fuelOnRoute, planFuel, distKm, along, lineKm, getPos, POS_ERR, placeName, coordOf, parseGmapsLink } from "./geo.js";
 import { wxInfo, wxPlan, wxDay, wxDayCached, wxTypical, wxTypicalCached, windFrom } from "./weather.js";
 import { ensureLeaflet, MapView } from "./map.js";
 
@@ -49,8 +49,13 @@ const days = () => tripDaysList(trip);
 const isRoad = d => ["estrada", "misto"].includes(d.tipo || "estrada");
 const TIPO = { estrada: "Dia de estrada", misto: "Estrada + passeio", passeio: "Passeio", descanso: "Descanso" };
 // Cidades separadas por vírgula, "·", "→", ";" ou linha. Texto entre parênteses é nota e fica de fora.
-const splitPlaces = t => (t || "").replace(/\([^)]*\)/g, " ").split(/[,;→>\n·•|]+|\s+-\s+(?![A-Z]{2}\b)/).map(s => s.replace(/\.$/, "").trim()).filter(s => s && s.length < 60);
+// Coordenadas coladas do Google ("-12.5623, -41.3886") viram um ponto só, sem quebrar na vírgula.
+const splitPlaces = t => (t || "").replace(/\([^)]*\)/g, " ").replace(/(-?\d{1,2}\.\d{2,})\s*,\s*(-?\d{1,3}\.\d{2,})/g, "@$1 $2").split(/[,;→>\n·•|]+|\s+-\s+(?![A-Z]{2}\b)/).map(s => s.replace(/\.$/, "").trim()).filter(s => s && s.length < 60);
 const viaList = d => splitPlaces(d.via);
+// como mostrar um ponto: coordenada vira "ponto marcado"
+const placeTxt = n => coordOf(n) ? "📍 ponto marcado" : n;
+// lugar marcado à mão no mapa (d.pins) ou coordenada escrita no caminho
+const pinOf = (d, n) => d.pins?.[low(n)] || coordOf(n);
 const samePlace = (a, b) => low(a).replace(/\s*-\s*[a-z]{2}$/, "") === low(b).replace(/\s*-\s*[a-z]{2}$/, "");
 function stopNames(d) {
   const raw = isRoad(d) ? [d.origem, ...viaList(d), d.destino] : d.tipo === "passeio" ? viaList(d) : [];
@@ -64,7 +69,8 @@ function stopNames(d) {
 const hasRoute = d => d.tipo !== "descanso" && stopNames(d).length >= 2;
 export const DAY_COLORS = [["vermelho", "#c8102e"], ["rosa", "#e85b9c"], ["azul", "#1d4ed8"], ["laranja", "#e8590c"], ["verde", "#16a34a"], ["roxo", "#7c3aed"], ["cinza", "#6b7280"]];
 const dayColor = d => (DAY_COLORS.find(c => c[0] === d.cor) || [])[1] || ({ estrada: "#c8102e", misto: "#e85b9c", passeio: "#1d4ed8", descanso: "#6b7280" }[d.tipo || "estrada"]);
-const sigOf = d => low(stopNames(d).join("|"));
+// assinatura da rota: muda quando muda o caminho ou um ponto marcado (o "g2" força recalcular rotas antigas)
+const sigOf = d => { const n = stopNames(d); return "g2|" + low(n.join("|")) + n.map(x => d.pins?.[low(x)]).filter(Boolean).map(p => `#${p.lat},${p.lng}`).join(""); };
 // onde a pessoa dorme / passa o dia
 function dayPlace(d) {
   if (isRoad(d)) return d.destino || d.origem || "";
@@ -107,14 +113,37 @@ async function computeDay(d, force) {
   if (!force && d.geo?.sig === sig && d.geo.km) return d.geo;
   if (computing.has(d.id)) return null; computing.add(d.id);
   try {
-    const pts = [], miss = []; let prev = days()[d.i - 1]?.geo?.pts?.slice(-1)[0] || null;
     if (!navigator.onLine) return null;
-    for (const n of stopNames(d)) { const p = await geocode(n, prev); if (p) { pts.push({ name: n, lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5) }); prev = p; } else miss.push(n); }
-    if (pts.length < 2) { const list = days(), cur = list.find(x => x.id === d.id); if (cur && sigOf(cur) === sig && miss.length) { cur.geo = { sig, pts, km: null, miss }; saveDays(list); } return null; }
+    const prevEnd = days()[d.i - 1]?.geo?.pts?.slice(-1)[0] || null;
+    const locate = async (n, near) => { const f = pinOf(d, n); if (f) return { ...f, fixed: true }; return await geocode(n, near); };
+    const names = stopNames(d), found = [], miss = [], far = [];
+    // Conferência: um lugar que o mapa achou longe demais (outra cidade com o mesmo nome, outro estado) fica de fora
+    if (isRoad(d)) {
+      const o = await locate(names[0], prevEnd), z = await locate(names[names.length - 1], o || prevEnd);
+      let prev = o; const mids = [];
+      for (const n of names.slice(1, -1)) {
+        const p = await locate(n, prev || o); if (!p) { miss.push(n); continue; }
+        if (!p.fixed && o && z && distKm(o, p) + distKm(p, z) > 1.8 * distKm(o, z) + 150) { far.push({ n, km: Math.round(Math.min(distKm(o, p), distKm(p, z))) }); continue; }
+        mids.push([n, p]); prev = p;
+      }
+      if (o) found.push([names[0], o]); else miss.unshift(names[0]);
+      found.push(...mids);
+      if (z) found.push([names[names.length - 1], z]); else miss.push(names[names.length - 1]);
+    } else {
+      const anchor = prevEnd || await locate(d.origem || dayPlace(d), null);
+      let prev = anchor;
+      for (const n of names) {
+        const p = await locate(n, prev || anchor); if (!p) { miss.push(n); continue; }
+        if (!p.fixed && anchor && distKm(anchor, p) > 150) { far.push({ n, km: Math.round(distKm(anchor, p)) }); continue; }
+        found.push([n, p]); prev = p;
+      }
+    }
+    const pts = await Promise.all(found.map(async ([n, p]) => ({ name: coordOf(n) ? (await placeName(p).catch(() => "")) || "Ponto marcado" : n, lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5) })));
+    const save = geo => { const list = days(), cur = list.find(x => x.id === d.id); if (!cur || sigOf(cur) !== sig) return false; cur.geo = geo; saveDays(list); return true; };
+    if (pts.length < 2) { if (miss.length || far.length) save({ sig, pts, km: null, miss, far }); return null; }
     const R = await roadRoute(pts);
-    const geo = { sig, pts, km: Math.round(R ? R.km : lineKm(pts.map(p => [p.lat, p.lng])) * 1.25), road: !!R, legs: R ? R.legs.map(Math.round) : null, miss };
-    const list = days(); const cur = list.find(x => x.id === d.id); if (!cur || sigOf(cur) !== sig) return null;
-    cur.geo = geo; saveDays(list); return geo;
+    const geo = { sig, pts, km: Math.round(R ? R.km : lineKm(pts.map(p => [p.lat, p.lng])) * 1.25), road: !!R, legs: R ? R.legs.map(Math.round) : null, miss, far };
+    return save(geo) ? geo : null;
   } finally { computing.delete(d.id); }
 }
 function computeMissing() {
@@ -184,19 +213,22 @@ const fuelCons = u => realCons(u) || Number(rider(u).consumo) || null;
 const autonomy = u => (Number(rider(u).tanque) || 0) * (fuelCons(u) || 0);
 async function fuelPlanDay(d) {
   if (!hasRoute(d) || !d.geo?.pts) return null;
+  // passeio curto (ou dia que um tanque dá para todos): não precisa consultar posto
+  const km0 = dayKm(d), auts = riderIds().map(autonomy), loop = !isRoad(d);
+  if (km0 && auts.length && auts.every(a => a && km0 <= a * .8)) return { total: km0, postos: [], offline: false, loop, riders: riderIds().map(u => ({ u, aut: autonomy(u), stops: [], warn: null })) };
   const line = await dayLine(d); if (!line) return null;
   const total = dayKm(d) || Math.round(lineKm(line));
   const F = await fuelOnRoute(line), postos = Array.isArray(F) ? F : F?.postos || null;
   const cities = dayStops(d).slice(1, -1).map(s => ({ name: s.name, km: s.km, city: true }));
   const cands = [...(postos || []).map(p => ({ ...p, name: p.city ? `${p.name} · ${p.city}` : p.name })), ...cities].sort((a, b) => a.km - b.km);
   // sem a lista de postos (servidor fora do ar), o plano usa só as cidades do caminho e não acusa "trecho sem posto"
-  return { total, postos: postos || [], offline: !postos, riders: riderIds().map(u => { const aut = autonomy(u); if (!aut) return { u, missing: true };
+  return { total, postos: postos || [], offline: !postos, loop: !isRoad(d), riders: riderIds().map(u => { const aut = autonomy(u); if (!aut) return { u, missing: true };
     const P = planFuel(cands, total, aut * .8); if (!postos) P.warn = null; return { u, aut, ...P }; }) };
 }
 function fuelLine(P, compact) {
   if (!P) return `<span class="muted">calculando…</span>`;
   return (P.offline ? `<div class="muted small">⏳ Não deu para consultar os postos agora (servidor do mapa ocupado ou sem internet). Por enquanto, paradas nas cidades do caminho. <button class="linkbtn" data-t="fuelRetry">Tentar de novo</button></div>` : "") + P.riders.map(r => `<div><b>${esc(rname(r.u))}:</b> ${r.missing ? `<span class="muted">informe consumo e tanque em “Minha moto”</span>`
-    : r.stops.length ? r.stops.map(s => `${s.city ? "" : "⛽ "}${esc(s.name)}${compact ? "" : ` <span class="muted">km ${num(s.km)}</span>`}`).join(" → ") : r.warn ? "abasteça antes de sair e onde puder" : P.offline && P.total > r.aut * .8 ? "abasteça nas cidades do caminho" : "um tanque dá até o destino"}${r.warn ? ` <span class="chip warn">⚠ ${num(r.warn.gap)} km sem posto</span>` : ""}</div>`).join("");
+    : r.stops.length ? r.stops.map(s => `${s.city ? "" : "⛽ "}${esc(s.name)}${compact ? "" : ` <span class="muted">km ${num(s.km)}</span>`}`).join(" → ") : r.warn ? "abasteça antes de sair e onde puder" : P.offline && P.total > r.aut * .8 ? "abasteça nas cidades do caminho" : P.loop ? "um tanque dá o passeio todo" : "um tanque dá até o destino"}${r.warn ? ` <span class="chip warn">⚠ ${num(r.warn.gap)} km sem posto</span>` : ""}</div>`).join("");
 }
 function fillFuel(root = document) {
   root.querySelectorAll("[data-fuel]").forEach(el => {
@@ -312,12 +344,12 @@ function dayCard(d) {
     <header><span class="dn">${d.n}</span><div><b>${d.date ? `${WDL[parseISO(d.date).getDay()]}, ${fmtD(d.date)}` : "Dia " + d.n}</b><small>${TIPO[d.tipo || "estrada"]}${late ? " · depois da volta marcada" : ""}</small></div>
       <button class="ibtn" data-t="dayMenu" data-id="${d.id}" aria-label="Opções do dia">⋯</button></header>
     <h3>${esc(dayTitle(d))}</h3>
-    ${names.length > (road ? 2 : 1) ? `<div class="via">${names.map(esc).join(' <span class="arr">→</span> ')}</div>` : ""}
+    ${names.length > (road ? 2 : 1) ? `<div class="via">${names.map(n => esc(placeTxt(n))).join(' <span class="arr">→</span> ')}</div>` : ""}
     ${pontosHTML(d)}
-    ${route || d.saida || dayKm(d) ? `<div class="kvline">${route && !dayKm(d) ? `<span class="muted">${d.geo?.miss?.length && d.geo.sig === sigOf(d) ? "sem rota: faltam pontos no mapa" : navigator.onLine ? "calculando a rota…" : "sem internet para calcular a rota"}</span>${d.saida ? " · " + timeLine(d) : ""}` : timeLine(d)}</div>` : road ? `<div class="kvline"><span class="muted">informe saída e destino</span></div>` : ""}
+    ${route || d.saida || dayKm(d) ? `<div class="kvline">${route && !dayKm(d) ? `<span class="muted">${(d.geo?.miss?.length || d.geo?.far?.length) && d.geo.sig === sigOf(d) ? "sem rota: faltam pontos no mapa" : navigator.onLine ? "calculando a rota…" : "sem internet para calcular a rota"}</span>${d.saida ? " · " + timeLine(d) : ""}` : timeLine(d)}</div>` : road ? `<div class="kvline"><span class="muted">informe saída e destino</span></div>` : ""}
     ${extrasHTML(d) ? `<div>${extrasHTML(d)}</div>` : ""}
     ${isLong(d) ? `<div class="chip warn">⚠ Dia longo: ${dur(dayHours(d))} de estrada. Vale dividir em dois dias ou sair mais cedo.</div>` : ""}<div data-late></div>
-    ${d.geo?.miss?.length && d.geo.sig === sigOf(d) ? `<div class="chip warn">⚠ Não achei no mapa: ${d.geo.miss.map(esc).join(", ")}. Confira a escrita (ex.: “Sousa - PB”); a rota segue sem ${d.geo.miss.length > 1 ? "esses pontos" : "esse ponto"}.</div>` : ""}
+    ${missHTML(d)}
     <div class="wxrow" data-wx="${d.id}"></div>
     ${route ? `<div class="sect"><div class="label">Abastecimento</div><div class="small" data-fuel="${d.id}" data-compact="1"><span class="muted">…</span></div></div>` : ""}
     ${d.nota ? `<details class="dnote"><summary>Observações</summary>${esc(d.nota)}</details>` : ""}
@@ -330,6 +362,13 @@ function dayCard(d) {
       <button class="btn sm" data-t="editDay" data-id="${d.id}">Editar</button>
     </footer>
   </article>`;
+}
+// Lugares que o mapa não achou (ou achou longe demais): botão para marcar no mapa
+function missHTML(d) {
+  const g = d.geo; if (!g || g.sig !== sigOf(d) || !(g.miss?.length || g.far?.length)) return "";
+  const all = [...(g.miss || []).map(n => ({ n })), ...(g.far || [])];
+  return `<div class="missbox"><div>⚠ ${g.miss?.length ? `Não achei no mapa: <b>${g.miss.map(n => esc(placeTxt(n))).join(", ")}</b>. ` : ""}${(g.far || []).map(f => `<b>${esc(f.n)}</b> caiu num lugar a ${num(f.km)} km daqui, então deixei de fora. `).join("")}A rota segue sem ${all.length > 1 ? "esses pontos" : "esse ponto"}: marque no mapa e ela passa por lá.</div>
+    <div class="row">${all.map(x => `<button class="btn sm" data-t="pinPick" data-id="${d.id}" data-v="${esc(x.n)}">📍 Marcar ${esc(placeTxt(x.n))}</button>`).join("")}</div></div>`;
 }
 function dayRow(d) {
   const sub = [TIPO[d.tipo || "estrada"], d.saida ? "saída " + hhmm(toH(d.saida)) : "", isRoad(d) && dayArrive(d) != null ? "chegada ~" + hhmm(dayArrive(d)) : "", d.trilha ? "trilha " + d.trilha : ""].filter(Boolean).join(" · ");
@@ -368,10 +407,10 @@ function dayForm(d, isNew, afterIdx) {
       <div class="grid2 road-only"><label class="field"><span>Saída de</span><input id="dO" value="${esc(d.origem || "")}" placeholder="Cidade - UF"></label>
       <label class="field"><span>Destino</span><input id="dD" value="${esc(d.destino || "")}" placeholder="Cidade - UF"></label></div>
       <label class="field base-only"><span>Cidade base</span><input id="dB" value="${esc(d.tipo !== "estrada" ? d.origem || "" : "")}" placeholder="Onde vocês estão hospedados"></label>
-      <label class="field not-rest"><span id="lbV">Passando por</span><textarea id="dV" rows="2" placeholder="Sousa · Cajazeiras · Salgueiro">${esc(d.via || "")}</textarea><small id="hV">Separe com vírgula ou “·”. A rota no mapa, os km, o tempo no caminho e o abastecimento seguem estas cidades. Use “Cidade - UF” para não confundir com outra de mesmo nome. Nota entre parênteses é ignorada.</small></label>
+      <label class="field not-rest"><span id="lbV">Passando por</span><textarea id="dV" rows="2" placeholder="Sousa · Cajazeiras · Salgueiro">${esc(d.via || "")}</textarea><small id="hV">Separe com vírgula ou “·”. A rota no mapa, os km, o tempo no caminho e o abastecimento seguem estes pontos. Use “Cidade - UF” para não confundir com outra de mesmo nome. Lugar que o mapa não acha (comunidade, pousada): cole as coordenadas do Google Maps (ex.: -12.5623, -41.3886) ou salve e use “📍 Marcar no mapa”. Nota entre parênteses é ignorada.</small></label>
       <div class="grid2"><label class="field"><span>Horário de saída</span><input id="dS" type="time" value="${esc(d.saida || "")}"></label>
       <label class="field"><span>Km de moto</span><input id="dK" inputmode="numeric" value="${d.km ?? ""}" placeholder="${d.geo?.km ? "calculado: " + num(d.geo.km) : "automático"}"></label></div>
-      <label class="field not-rest"><span>Link do Google Maps</span><input id="dG" value="${esc(d.gmaps || "")}" placeholder="https://maps.app.goo.gl/…"><small>Monte a rota no Google Maps do jeito que vocês vão, toque em Compartilhar e cole aqui. O botão Navegar abre exatamente essa rota.</small></label>
+      <label class="field not-rest"><span>Link do Google Maps</span><input id="dG" value="${esc(d.gmaps || "")}" placeholder="https://maps.app.goo.gl/…"><small>Monte a rota no Google Maps do jeito que vocês vão e cole o link aqui. O botão Navegar abre exatamente essa rota.</small><div id="gmImp"></div></label>
       <label class="field not-road"><span id="lbPo">O que tem no dia</span><input id="dPo" value="${esc(d.pontos || "")}" placeholder="Poço do Diabo · Cachoeira do Mosquito · Pai Inácio"></label>
       <div class="grid2 not-rest"><label class="field"><span>Trilha a pé</span><input id="dTr" value="${esc(d.trilha || "")}" placeholder="Ex.: 12 km · 5 a 6 h"></label>
       <label class="check" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="dTe" ${d.terra ? "checked" : ""}> Tem trecho de terra</label></div>
@@ -380,7 +419,32 @@ function dayForm(d, isNew, afterIdx) {
       <p class="err" id="dErr" hidden></p>
       <div class="actions">${isNew ? `<button type="button" class="btn" data-close="1">Cancelar</button>` : `<button type="button" class="btn danger" id="dDel">Apagar dia</button>`}<button class="btn primary">Salvar</button></div>
     </form>`, sh => {
-    let t = tipo, cor = d.cor || "";
+    let t = tipo, cor = d.cor || "", newPins = null;
+    // Link longo do Google Maps: o app copia as paradas (e guarda a posição exata de cada uma)
+    const gm = sh.querySelector("#dG"), gbox = sh.querySelector("#gmImp");
+    const gmCheck = () => {
+      const val = gm.value.trim(), P = parseGmapsLink(val);
+      if (!val) { gbox.innerHTML = ""; return; }
+      if (/goo\.gl|g\.co\//.test(val)) { gbox.innerHTML = `<small class="muted">Link curto: serve para o botão Navegar. Para o app copiar as paradas, cole o link longo: abra este link no computador e copie o endereço da barra (começa com google.com/maps/dir).</small>`; return; }
+      if (!P || P.length < 2) { gbox.innerHTML = ""; return; }
+      gbox.innerHTML = `<button type="button" class="btn sm" id="gmUse">Usar as ${P.length} paradas deste link no caminho</button>`;
+      gbox.querySelector("#gmUse").addEventListener("click", async e => {
+        const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Lendo as paradas…";
+        const names = [], pins = {};
+        for (const p of P) {
+          let n = p.name || (navigator.onLine ? await placeName(p).catch(() => "") : "");
+          const last = names[names.length - 1];
+          if (n && last && low(n) === low(last.n) && distKm(last.p, p) < 5) continue; // mesma parada (ex.: saída e posto ao lado)
+          if (!n || names.some(x => low(x.n) === low(n) && distKm(x.p, p) > 5)) n = `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+          names.push({ n, p }); if (p.lat != null && !coordOf(n)) pins[low(n)] = { lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5) };
+        }
+        const ns = names.map(x => x.n), rd = t === "estrada" || t === "misto";
+        if (rd) { sh.querySelector("#dO").value = ns[0]; sh.querySelector("#dD").value = ns[ns.length - 1]; sh.querySelector("#dV").value = ns.slice(1, -1).join(" · "); }
+        else { sh.querySelector("#dV").value = ns.join(" · "); if (!sh.querySelector("#dB").value.trim()) sh.querySelector("#dB").value = ns[0]; }
+        newPins = pins; btn.textContent = `✓ ${ns.length} paradas copiadas`; toast("Paradas copiadas do link. Confira e salve.");
+      });
+    };
+    gm.addEventListener("input", gmCheck); gmCheck();
     const setT = v => { t = v; sh.querySelectorAll("#dTipo button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
       const rd = v === "estrada" || v === "misto";
       sh.querySelectorAll(".road-only").forEach(e => e.hidden = !rd); sh.querySelectorAll(".not-road").forEach(e => e.hidden = v === "estrada"); sh.querySelectorAll(".base-only").forEach(e => e.hidden = rd); sh.querySelectorAll(".not-rest").forEach(e => e.hidden = v === "descanso");
@@ -395,7 +459,7 @@ function dayForm(d, isNew, afterIdx) {
       const road = t === "estrada" || t === "misto", rest = t === "descanso";
       const nd = { ...d, tipo: t, cor, titulo: v("#dTi"), origem: road ? v("#dO") : v("#dB"), destino: road ? v("#dD") : "", via: rest ? "" : v("#dV"),
         saida: v("#dS"), km: parseNum(v("#dK")), gmaps: rest ? "" : v("#dG"), pontos: t === "estrada" ? "" : v("#dPo"), trilha: rest ? "" : v("#dTr"), terra: !rest && sh.querySelector("#dTe").checked,
-        pernoite: v("#dP"), nota: v("#dN") };
+        pernoite: v("#dP"), nota: v("#dN"), ...(newPins ? { pins: { ...(d.pins || {}), ...newPins } } : {}) };
       if (road && (!nd.origem || !nd.destino)) { const er = sh.querySelector("#dErr"); er.textContent = "Informe a saída e o destino."; er.hidden = false; return; }
       ["i", "n", "date"].forEach(k => delete nd[k]);
       const list = days();
@@ -439,6 +503,7 @@ function dayMenu(d) {
       <button data-t="addAfter" data-id="${d.id}">${ico("mais")}Inserir um dia depois deste</button>
       ${d.i > 0 ? `<button data-t="moveDay" data-id="${d.id}" data-v="-1">${ico("cima")}Passar para antes</button>` : ""}
       ${d.i < days().length - 1 ? `<button data-t="moveDay" data-id="${d.id}" data-v="1">${ico("baixo")}Passar para depois</button>` : ""}
+      ${hasRoute(d) ? `<button data-t="stopsMap" data-id="${d.id}">${ico("mapa")}Conferir os pontos no mapa</button>` : ""}
       ${hasRoute(d) ? `<button data-t="recalc" data-id="${d.id}">${ico("roteiro")}Recalcular a rota</button>` : ""}
     </div>
     <p class="muted small" style="margin:0">As datas seguem a ordem dos dias a partir da ida.</p>
@@ -567,6 +632,55 @@ function pointForm(id, ll) {
     });
     const del = sh.querySelector("#pDel"); if (del) armed(del, "Toque de novo para apagar", () => { store.del("points", id).catch(() => {}); closeSheet(); toast("Ponto apagado"); });
   });
+}
+
+/* ---------- marcar um lugar do caminho no mapa ---------- */
+// Para comunidade, pousada, cachoeira… que a busca não acha: a pessoa toca no mapa e o ponto fica guardado no dia (d.pins).
+function guessCenter(d, name) {
+  const g = d.geo?.pts || [], ns = stopNames(d), k = ns.findIndex(n => low(n) === low(name));
+  const near = g.find(p => p.name === name) || g[Math.max(0, Math.min(g.length - 1, k))] || days()[d.i - 1]?.geo?.pts?.slice(-1)[0];
+  return near || null;
+}
+async function pinPicker(d, name) {
+  const cur = pinOf(d, name), had = !!d.pins?.[low(name)];
+  openSheet(`<h3>📍 ${esc(placeTxt(name))}</h3>
+    <p class="muted small" style="margin:0">Toque no mapa no lugar exato; dá para arrastar o pino. Também serve colar as coordenadas do Google Maps: clique com o botão direito no lugar (no celular, segure o dedo) e copie os números que aparecem.</p>
+    <div class="row"><input id="pkQ" placeholder="Procurar no mapa (ex.: Remanso, Lençóis)" style="flex:1;min-width:0"><button type="button" class="btn sm" id="pkGo">Procurar</button></div>
+    <div id="pkMap" class="map pick"><p class="muted center pad">Carregando o mapa…</p></div>
+    <label class="field"><span>Coordenadas</span><input id="pkC" inputmode="decimal" placeholder="-12.5623, -41.3886" value="${cur ? `${cur.lat}, ${cur.lng}` : ""}"></label>
+    <div class="actions">${had ? `<button type="button" class="btn danger" id="pkDel">Tirar a marcação</button>` : ""}<button type="button" class="btn" data-close="1">Cancelar</button><button type="button" class="btn primary" id="pkOk" ${cur ? "" : "disabled"}>Usar este ponto</button></div>`, async sh => {
+    let L; const el = sh.querySelector("#pkMap"), inp = sh.querySelector("#pkC"), ok = sh.querySelector("#pkOk");
+    try { L = await ensureLeaflet(); } catch (e) { el.innerHTML = `<p class="muted center pad">${esc(e.message)}</p>`; return; }
+    if (!el.isConnected) return; el.innerHTML = "";
+    const c0 = cur || guessCenter(d, name) || { lat: -14.2, lng: -51.9 };
+    const map = L.map(el, { zoomControl: true }).setView([c0.lat, c0.lng], cur ? 15 : guessCenter(d, name) ? 11 : 4);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+    (d.geo?.pts || []).forEach(p => L.circleMarker([p.lat, p.lng], { radius: 6, color: "#fff", weight: 2, fillColor: dayColor(d), fillOpacity: 1 }).bindTooltip(p.name).addTo(map));
+    let mk = null, pos = cur;
+    const put = (ll, pan) => { pos = { lat: +(+ll.lat).toFixed(5), lng: +(+ll.lng).toFixed(5) }; inp.value = `${pos.lat}, ${pos.lng}`; ok.disabled = false;
+      if (!mk) { mk = L.marker([pos.lat, pos.lng], { draggable: true }).addTo(map); mk.on("dragend", () => put(mk.getLatLng())); } else mk.setLatLng([pos.lat, pos.lng]);
+      if (pan) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 14)); };
+    if (cur) put(cur);
+    map.on("click", e => put(e.latlng));
+    inp.addEventListener("change", () => { const c = coordOf(inp.value); if (c) put(c, true); else toast("Use o formato -12.5623, -41.3886"); });
+    const go = async () => { const q = sh.querySelector("#pkQ").value.trim(); if (!q) return; const p = await geocode(q, guessCenter(d, name)); if (p) map.setView([p.lat, p.lng], 13); else toast("Não achei. Arraste o mapa até lá e toque no lugar."); };
+    sh.querySelector("#pkGo").addEventListener("click", go);
+    sh.querySelector("#pkQ").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+    setTimeout(() => map.invalidateSize(), 80);
+    const saveP = v => { const list = days(), it = list.find(x => x.id === d.id); if (!it) return; const pins = { ...(it.pins || {}) };
+      if (v) pins[low(name)] = v; else delete pins[low(name)]; it.pins = pins; saveDays(list); closeSheet(); toast(v ? "Ponto marcado: recalculando a rota" : "Marcação tirada");
+      const now = days().find(x => x.id === d.id); if (now) computeDay(now, true).then(() => redraw()); redraw(); };
+    ok.addEventListener("click", () => pos && saveP(pos));
+    sh.querySelector("#pkDel")?.addEventListener("click", () => saveP(null));
+  }, "wide");
+}
+// Lista dos pontos do dia: o que o mapa achou e o que foi marcado à mão
+function stopsSheet(d) {
+  const g = d.geo?.sig === sigOf(d) ? d.geo : null, miss = new Set([...(g?.miss || []), ...(g?.far || []).map(f => f.n)]);
+  openSheet(`<h3>Pontos do dia ${d.n}</h3>
+    <p class="muted small" style="margin:0">A rota passa por estes pontos, na ordem. Se algum caiu no lugar errado ou não foi achado, marque no mapa.</p>
+    <div class="menu-list">${stopNames(d).map(n => `<button data-t="pinPick" data-id="${d.id}" data-v="${esc(n)}"><span style="flex:1;text-align:left">${esc(placeTxt(n))}<br><small class="muted">${d.pins?.[low(n)] ? "📍 marcado no mapa" : coordOf(n) ? "coordenada" : miss.has(n) ? "⚠ não achado" : g ? "achado pelo nome" : "ainda não calculado"}</small></span>📍</button>`).join("")}</div>
+    <div class="actions"><button class="btn" data-close="1">Fechar</button></div>`);
 }
 
 /* =========================== ABASTECIMENTO =========================== */
@@ -1124,6 +1238,8 @@ document.addEventListener("click", async e => {
     case "moveDay": { closeSheet(); const list = days(), j = d.i + Number(v); [list[d.i], list[j]] = [list[j], list[d.i]]; saveDays(list); redraw(); break; }
     case "recalc": closeSheet(); if (d) { toast("Recalculando…"); computeDay(d, true).then(() => redraw()); } break;
     case "splitDay": if (d) splitDay(d); break;
+    case "pinPick": closeSheet(); if (d) pinPicker(d, v); break;
+    case "stopsMap": closeSheet(); if (d) stopsSheet(d); break;
     case "makeDays": { const span = diffDays(trip.inicio, trip.fim) + 1, list = [];
       for (let i = 0; i < span; i++) list.push({ id: newId(), tipo: "estrada", origem: i === 0 ? trip.origem : "", destino: i === span - 1 ? trip.origem : i === 0 ? trip.destino : "", via: "", saida: "06:00", pernoite: "", nota: "" });
       saveDays(list); redraw(); toast("Dias criados: agora edite cada um"); break; }

@@ -512,3 +512,24 @@ details.dnote { white-space: pre-wrap; }
 .rbday { border-left: 8px solid var(--dc, #111); }
 .rbday .rbn { background: var(--dc, #0b6b3a); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 @media print { .rbday { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* ---------- 3.2: janelas por cima do mapa, com sombra; no computador, centralizadas ---------- */
+#layer { z-index: 1100; }
+.map { position: relative; z-index: 0; isolation: isolate; }
+.sheet { background: var(--surface); color: var(--fg); grid-template-columns: minmax(0, 1fr); box-shadow: 0 -10px 30px rgba(0,0,0,.25); }
+.sheet > * { min-width: 0; }
+.backdrop { animation: fadeIn .15s ease; }
+.sheet { animation: sheetUp .2s ease; }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes sheetUp { from { transform: translateY(24px); opacity: 0; } }
+@media (min-width: 760px) {
+  .sheet { top: 50%; bottom: auto; width: calc(100% - 48px); border-radius: 16px; max-height: 88vh; padding: 18px 22px 22px; transform: translateY(-50%); box-shadow: 0 24px 64px rgba(0,0,0,.35); border: 1px solid var(--line); animation: sheetIn .18s ease; }
+  .sheet .grab { display: none; }
+  @keyframes sheetIn { from { transform: translateY(calc(-50% + 16px)); opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) { .sheet, .backdrop { animation: none; } }
+.map.pick { height: min(52vh, 440px); min-height: 260px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+.missbox { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #fff4e0; border: 1px solid #f0b24a; color: #6b3d00; font-size: .9rem; }
+:root[data-tema="escuro"] .missbox { background: #3a2a10; border-color: #8a6420; color: #ffd99a; }
+.missbox .btn { background: #fff; }
+:root[data-tema="escuro"] .missbox .btn { background: var(--surface); }

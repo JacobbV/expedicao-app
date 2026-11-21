@@ -4,7 +4,7 @@
 
 > Nome provisório. Evolução do app [Expedição Chapada](https://github.com/JacobbV/expedicao-chapada), que continua separado, só para a viagem do Jacó e do Kaique.
 
-**Status:** em construção · **Versão atual:** 3.1.0 ([histórico](#histórico-de-versões))
+**Status:** em construção · **Versão atual:** 3.2.0 ([histórico](#histórico-de-versões))
 
 ## O que o app vai ter
 
@@ -45,6 +45,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **3.2.0** | 21/11/2026 | **📍 Marcar no mapa** os lugares do caminho que a busca não acha (fica em `days[].pins`); **link longo do Google Maps** vira as paradas do caminho, com a posição exata; coordenadas aceitas no caminho; conferência de distância (lugar achado longe demais fica de fora, com aviso) e busca de pontos só em volta do ponto anterior; “Conferir os pontos no mapa” no menu do dia; janelas com sombra, centralizadas no computador e por cima do mapa; passeio curto não consulta posto |
 | **3.1.0** | 21/11/2026 | Tipo de dia **Estrada + passeio**; passeio com saída, caminho, km, link, trilha, terra e **cor por circuito**; caminho separado por “·” e com pontos que não são cidade (Nominatim); aviso de lugar não achado; roteiro em **lista** ou detalhado; postos buscados por trechos com servidor reserva e aviso claro quando a busca falha; **🔒 Meus gastos** (preparação privada em `private/{uid}/prep`, “exibir para o grupo”) e **importar planilha** da Expedição Chapada |
 | 3.0.0 | 20/11/2026 | **Roteiro por dias** (estrada, passeio, descanso; km e horas pela estrada; aviso de dia longo com opção de dividir; chegada depois do pôr do sol; Google Maps e Waze) · **Mapa** com a rota em vermelho, 3 estilos e pontos marcados · **Tempo** do dia, hora a hora e no caminho, e clima típico · **Abastecimento** pela autonomia de cada moto, com postos do OpenStreetMap · **Checklist** com lista pronta · **Gastos** divididos com acerto de contas e planilha · **Diário de bordo** com consumo real · **Segurança** (ficha, cheguei bem, localização) · **Modo pilotando** · **Hospedagem** · **Pendências** · **Revisão das motos** · **Fotos** por dia · **Roadbook** para imprimir (A4 ou 10×15) · **Resumo** · **Novidades** (sino) · logo nova na entrada e no Sobre, kit da marca em `marca/` |
 | 2.0.5 | 20/11/2026 | Ícone novo do app (placa verde com seta) na aba do navegador, na tela inicial do celular e na instalação; imagem de pré-visualização para o link no WhatsApp e nas redes; “Compartilhar o app” com WhatsApp, copiar link e compartilhar; “Convidar para esta viagem” no menu da conta |

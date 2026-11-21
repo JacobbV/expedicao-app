@@ -26,10 +26,17 @@ export function splitPlace(s) {
   return { name: (s || "").trim(), uf: "" };
 }
 export const placeLabel = p => p ? `${p.name}${p.admin1 ? " · " + (Object.entries(UF).find(([, v]) => v === p.admin1)?.[0] || p.admin1) : ""}${p.cc && p.cc !== "BR" ? " · " + p.country : ""}` : "";
+// Coordenadas digitadas ou coladas do Google Maps: "-12.5623, -41.3886" (ou "@-12.5623 -41.3886")
+const COORD = /^@?\s*(-?\d{1,2}\.\d{2,})\s*[,;\s]\s*(-?\d{1,3}\.\d{2,})$/;
+export function coordOf(t) {
+  const m = COORD.exec((t || "").trim()); if (!m) return null;
+  const lat = +m[1], lng = +m[2]; return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
 // Procura a cidade. "near" ajuda a escolher entre cidades com o mesmo nome (a mais perto do ponto anterior).
 export function geocode(text, near) {
+  const c0 = coordOf(text); if (c0) return Promise.resolve({ name: text, ...c0, admin1: "", cc: "", country: "", fixed: true });
   const { name, uf } = splitPlace(text); if (!name) return Promise.resolve(null);
-  const k = `geo3:${low(name)}:${uf}:${near ? Math.round(near.lat) + "," + Math.round(near.lng) : ""}`;
+  const k = `geo4:${low(name)}:${uf}:${near ? Math.round(near.lat) + "," + Math.round(near.lng) : ""}`;
   const c = getC(k); if (c !== undefined) return Promise.resolve(c);
   return once(k, async () => {
     try {
@@ -50,14 +57,15 @@ let nomQ = Promise.resolve();
 const nomWait = () => { const p = nomQ.then(() => new Promise(r => setTimeout(r, 1100))); nomQ = p; return p; };
 async function searchPoi(name, uf, near) {
   const q = encodeURIComponent(name + (uf ? ", " + UF[uf] : ""));
-  const box = near ? `&viewbox=${near.lng - 1.2},${near.lat + 1.2},${near.lng + 1.2},${near.lat - 1.2}&bounded=1` : "";
+  const box = near ? `&viewbox=${near.lng - 1.5},${near.lat + 1.5},${near.lng + 1.5},${near.lat - 1.5}&bounded=1` : "";
   const tryOnce = async extra => {
     await nomWait();
     const r = await timeoutFetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=pt-BR&q=${q}${extra}`, 8000);
     const j = await r.json(); const x = j[0];
     return x ? { name, lat: +x.lat, lng: +x.lon, admin1: "", cc: "", country: "", poi: true } : null;
   };
-  try { return (box && await tryOnce(box)) || await tryOnce(near ? "" : "&countrycodes=br"); } catch (e) { throw e; }
+  // com ponto de referência, procura só em volta dele (~150 km): melhor "não achei" do que um lugar do outro lado do país
+  return box ? await tryOnce(box) : await tryOnce("&countrycodes=br");
 }
 export async function searchPlaces(text) {
   const { name, uf } = splitPlace(text); if (name.length < 2) return [];
@@ -67,6 +75,45 @@ export async function searchPlaces(text) {
     return (j.results || []).filter(x => !uf || (x.country_code === "BR" && low(x.admin1) === low(UF[uf])))
       .map(x => ({ name: x.name, lat: x.latitude, lng: x.longitude, admin1: x.admin1 || "", cc: x.country_code || "", country: x.country || "" }));
   } catch (e) { return []; }
+}
+
+/* ---------- link do Google Maps ---------- */
+// O link longo (google.com/maps/dir/...) traz as paradas: nomes e/ou coordenadas.
+// O link curto (maps.app.goo.gl) não pode ser lido por outro site; serve só para o botão Navegar.
+const ST2UF = Object.fromEntries(Object.entries(UF).map(([k, v]) => [low(v), k]));
+function cleanName(seg) {
+  const parts = seg.split(",").map(x => x.trim()).filter(Boolean);
+  let uf = ""; for (const x of parts) { const m = /(?:^|\s-\s)([A-Z]{2})$/.exec(x); if (m && UF[m[1]]) uf = m[1]; else if (ST2UF[low(x)]) uf = ST2UF[low(x)]; }
+  let name = parts[0] || "";
+  if (/^(r\.|rua|av\.|avenida|estr\.|estrada|rod\.|rodovia|tv\.|travessa|br-|ba-|pe-|pb-)/i.test(name) || /^\d/.test(name)) {
+    const city = parts.map(x => /^(.*?)\s-\s([A-Z]{2})$/.exec(x)).find(Boolean); name = city ? city[1] : name;
+  }
+  name = name.replace(/\s-\s[A-Z]{2}$/, "");
+  return uf ? `${name} - ${uf}` : name;
+}
+export function parseGmapsLink(text) {
+  let url; try { url = new URL((text || "").trim()); } catch (e) { return null; }
+  if (!/(^|\.)google\.[a-z.]+$/.test(url.hostname) || !url.pathname.startsWith("/maps")) return null;
+  const pt = s => { const c = coordOf(s.replace(/\+/g, " ")); return c ? { ...c, coord: true } : { name: cleanName(decodeURIComponent(s.replace(/\+/g, " "))) }; };
+  if (url.searchParams.get("destination")) { // links "api=1"
+    const q = url.searchParams, list = [q.get("origin"), ...(q.get("waypoints") || "").split("|"), q.get("destination")].filter(Boolean);
+    return list.map(pt);
+  }
+  const i = url.pathname.indexOf("/dir/"); if (i < 0) return null;
+  const segs = url.pathname.slice(i + 5).split("/").filter(Boolean);
+  const dataSeg = segs.find(s => s.startsWith("data=")), raw = segs.filter(s => !s.startsWith("@") && !s.startsWith("data="));
+  // coordenadas dos lugares com nome ficam no "data=": uma entrada !1mN por parada, na ordem
+  const dc = [];
+  if (dataSeg) {
+    const tk = dataSeg.slice(5).split("!").filter(Boolean); let k = tk.findIndex((x, j) => /^4m\d+$/.test(x) && /^4m\d+$/.test(tk[j + 1] || ""));
+    if (k >= 0) for (k += 2; k < tk.length;) {
+      const m = /^1m(\d+)$/.exec(tk[k]); if (!m) break; const n = +m[1], sub = tk.slice(k + 1, k + 1 + n);
+      const lo = sub.find(x => x.startsWith("1d")), la = sub.find(x => x.startsWith("2d"));
+      dc.push(lo && la ? { lat: +la.slice(2), lng: +lo.slice(2) } : null); k += n + 1;
+    }
+  }
+  const out = raw.map((s, j) => { const p = pt(s); return p.coord ? p : { ...p, ...(dc[j] || {}) }; }).filter(p => p.name || p.coord);
+  return out.length ? out : null;
 }
 
 /* ---------- rota pela estrada ---------- */
