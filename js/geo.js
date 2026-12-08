@@ -160,15 +160,26 @@ function thin(line, n) { if (line.length <= n) return line; const out = [], step
 /* ---------- postos no caminho ---------- */
 // Postos (amenity=fuel) a até ~2 km da estrada, com a distância desde a saída.
 // A rota é consultada em trechos de até ~120 km (servidor público aguenta melhor) e há um servidor reserva.
-const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-async function overpass(q) {
-  for (const url of OVERPASS) {
-    try {
-      const r = await timeoutFetch(url, 30000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-      if (r.ok) return await r.json();
-    } catch (e) { /* tenta o próximo */ }
-  }
-  throw new Error("overpass");
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+// Uma consulta por vez (o servidor público recusa rajadas) e, se falhar, tenta de novo com espera crescente.
+let opQueue = Promise.resolve();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function overpass(q) {
+  const run = async () => {
+    for (let round = 0; round < 3; round++) {
+      for (const url of OVERPASS) {
+        try {
+          const r = await timeoutFetch(url, 30000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+          if (r.ok) return await r.json();
+        } catch (e) { /* tenta o próximo */ }
+      }
+      await sleep(1500 * (round + 1));
+    }
+    throw new Error("overpass");
+  };
+  const p = opQueue.then(run, run);
+  opQueue = p.catch(() => {}).then(() => sleep(400));
+  return p;
 }
 function chunks(line, maxKm) {
   const out = []; let cur = [line[0]], acc = 0;

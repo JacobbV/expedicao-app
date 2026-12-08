@@ -546,3 +546,60 @@ details.dnote { white-space: pre-wrap; }
 .offlist li small { display: block; }
 .rbcontacts { break-before: page; }
 @media print { .rbcontacts { break-before: page; } }
+
+/* ===== 3.3.1: atalhos, Início com mapa, roadbook caderno ===== */
+.qnav { display: grid; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
+.qrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.qchip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 2px solid var(--brand); border-radius: 12px; background: var(--surface); color: var(--brand); font: 800 .85rem var(--f-body); text-decoration: none; min-height: 40px; }
+.qchip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.qchip:hover { background: var(--brand); color: var(--on-brand); }
+.homegrid { display: grid; gap: 12px; }
+.homemap { display: none; }
+@media (min-width: 1000px) {
+  .homegrid:has(.homemap) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: stretch; }
+  .homemap { display: grid; gap: 8px; grid-template-rows: auto 1fr auto; }
+  .homemap .map { min-height: 340px; height: 100%; border-radius: 10px; }
+}
+.sign .signfoot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; opacity: .9; font: 800 .8rem var(--f-display); letter-spacing: .12em; text-transform: uppercase; }
+.sign .signfoot svg { width: 22px; height: 22px; }
+.rbopts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rbpath { display: block; columns: 2; column-gap: 14px; column-rule: 1px dashed #999; }
+.rbpath span { display: block; break-inside: avoid; padding: 1px 0; }
+.rbpath small { display: block; }
+.rbbox, .rbday h3 { text-align: justify; hyphens: auto; }
+.rbbox { border-width: 2px; border-color: #000; }
+.rbday { border-width: 2px; border-color: #000; }
+.rbcover { gap: 2px; }
+
+/* caderno: papel amarelado, linhas e letra de caneta azul */
+:root[data-rbs="caderno"] .rbday, :root[data-rbs="caderno"] .rbcontacts {
+  background-color: #fbf1c9; color: #1a3a8f; border-color: #6b5a2a; font-family: "Caveat", "Segoe Print", cursive; font-size: 1.22rem; line-height: 1.5;
+  background-image: repeating-linear-gradient(transparent 0 1.45em, rgba(70,110,190,.35) 1.45em calc(1.45em + 1px));
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+:root[data-rbs="caderno"] .rbday h3, :root[data-rbs="caderno"] .rbday b, :root[data-rbs="caderno"] .rbkm { color: #0f2a75; font-family: inherit; font-weight: 700; }
+:root[data-rbs="caderno"] .rbday h3 { font-size: 1.5rem; text-transform: none; }
+:root[data-rbs="caderno"] .rbbox { background: transparent; border: 0; border-bottom: 2px solid rgba(15,42,117,.55); border-radius: 0; padding: 4px 2px; }
+:root[data-rbs="caderno"] .rblabel { color: #8a2b1d; font-family: var(--f-body); }
+:root[data-rbs="caderno"] .rbday small, :root[data-rbs="caderno"] .rbday .muted, :root[data-rbs="caderno"] .rbday .wx small { color: #3c4f8a; }
+:root[data-rbs="caderno"] .rbbox b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+:root[data-rbs="caderno"] .rbpath { column-rule-color: rgba(15,42,117,.4); }
+
+@media print {
+  .rbview .rb { display: block; }
+  .rbday, .rbcontacts { break-before: page; break-inside: avoid; margin: 0; }
+  .rbcover + .rbday { break-before: auto; margin-top: 6mm; }
+  .rbcover { break-after: avoid; }
+  :root[data-rb="10x15"] .rbcover { break-after: auto; }
+  :root[data-rb="10x15"] .rbcover + .rbday { break-before: page; }
+  .rbbox, .rbday { border-width: 2px; border-color: #000; }
+  :root[data-rbs="caderno"] .rbbox { border-width: 0 0 2px; border-color: rgba(15,42,117,.65); }
+  .rbfoot { break-before: avoid; margin-top: 4mm; }
+  .qnav { display: none !important; }
+}
+@media print {
+  :root[data-rbs="caderno"] .rbday, :root[data-rbs="caderno"] .rbcontacts { min-height: 250mm; }
+  :root[data-rbs="caderno"] .rbcover + .rbday { min-height: 205mm; }
+  :root[data-rb="10x15"][data-rbs="caderno"] .rbday, :root[data-rb="10x15"][data-rbs="caderno"] .rbcontacts { min-height: 128mm; }
+  :root[data-rbs="caderno"] .rbcontacts { min-height: 0; }
+}
