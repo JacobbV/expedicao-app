@@ -217,6 +217,33 @@ export function fuelOnRoute(line) {
     } catch (e) { return null; }
   });
 }
+/* ---------- perto do pernoite: dormir, comer, passear ---------- */
+// Só o que está cadastrado no OpenStreetMap (sem nota, preço ou horário inventado). Devolve null se o servidor não respondeu.
+const NEAR = {
+  dormir: { sel: ['["tourism"~"^(hotel|guest_house|hostel|motel|camp_site|chalet|apartment)$"]'], label: t => ({ hotel: "Hotel", guest_house: "Pousada / casa de hóspedes", hostel: "Hostel", motel: "Motel", camp_site: "Camping", chalet: "Chalé", apartment: "Apartamento" })[t.tourism] || "Hospedagem" },
+  comer: { sel: ['["amenity"~"^(restaurant|cafe|fast_food|bar|pub|ice_cream)$"]'], label: t => ({ restaurant: "Restaurante", cafe: "Café", fast_food: "Lanchonete", bar: "Bar", pub: "Bar", ice_cream: "Sorveteria" })[t.amenity] || "Comida" },
+  passear: { sel: ['["tourism"~"^(attraction|viewpoint|museum|gallery|zoo|theme_park)$"]', '["natural"~"^(waterfall|peak|cave_entrance|hot_spring|beach)$"]', '["historic"~"^(monument|castle|ruins|memorial|archaeological_site)$"]', '["waterway"="waterfall"]'], label: t => t.waterway === "waterfall" || t.natural === "waterfall" ? "Cachoeira" : t.tourism === "viewpoint" ? "Mirante" : t.natural === "peak" ? "Morro / pico" : t.natural === "cave_entrance" ? "Gruta" : t.natural === "beach" ? "Praia" : t.natural === "hot_spring" ? "Fonte termal" : t.tourism === "museum" ? "Museu" : t.historic ? "Patrimônio / história" : "Atração" },
+};
+export const NEAR_KINDS = Object.keys(NEAR);
+export function placesNear(lat, lng, kind, r = 5000) {
+  const cfg = NEAR[kind]; if (!cfg) return Promise.resolve([]);
+  const key = `near1:${kind}:${lat.toFixed(3)},${lng.toFixed(3)}:${r}`;
+  const c = getC(key); if (c && Date.now() - c.ts < 7 * 864e5) return Promise.resolve(c.list);
+  return once(key, async () => {
+    try {
+      const body = cfg.sel.map(f => `node(around:${r},${lat},${lng})${f};way(around:${r},${lat},${lng})${f};`).join("");
+      const j = await overpass(`[out:json][timeout:25];(${body});out center tags 120;`);
+      const seen = new Set(), list = [];
+      (j.elements || []).forEach(e => {
+        const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, t = e.tags || {}; const name = t.name || t.brand;
+        if (la == null || !name) return; const id = e.type + e.id; if (seen.has(id)) return; seen.add(id);
+        list.push({ id, name, lat: la, lng: lo, km: distKm({ lat, lng }, { lat: la, lng: lo }), type: cfg.label(t), tel: t.phone || t["contact:phone"] || "", site: t.website || t["contact:website"] || "", addr: [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(", "), city: t["addr:city"] || "", h: t.opening_hours || "" });
+      });
+      list.sort((a, b) => a.km - b.km);
+      const out = list.slice(0, 40); setC(key, { ts: Date.now(), list: out }); return out;
+    } catch (e) { return null; }
+  });
+}
 export const forgetFuel = () => { opDownUntil = 0; };   // "Tentar de novo" volta a consultar na hora
 // Escolhe as paradas: anda até onde a autonomia segura deixa e para no último posto antes disso
 export function planFuel(cands, total, safe) {
