@@ -36,7 +36,14 @@ export const SECTIONS = [
 ];
 const secName = k => (SECTIONS.find(s => s[0] === k) || [, ""])[1];
 const link = (k, extra = "") => `#viagem/${trip.id}${k === "inicio" ? "" : "/" + k}${extra ? "/" + extra : ""}`;
-const back = (to = "inicio", label) => `<a href="${link(to)}" class="small" style="text-decoration:none">← ${label || secName(to)}</a>`;
+const back = (to = "inicio", label) => `<a href="${link(to)}" data-rp="1" class="small" style="text-decoration:none">← ${label || secName(to)}</a>`;
+// negrito automático em horas, km e valores dentro de um texto já escapado
+const hl = t => esc(t).replace(/(\b\d{1,2}h(?:\d{2})?\b|~?\d[\d.,]*\s?km\b|R\$\s?[\d.,]+\d)/g, "<b>$1</b>");
+// atalhos para as outras telas da viagem (a tela aberta não aparece)
+const QNAV_SKIP = new Set(["inicio", "roteiro", "mapa", "pilotando", "mais", "pilotos"]);
+function qnav(sub) {
+  return `<nav class="qnav noprint" aria-label="Ir para outra tela"><div class="label">Ir para</div><div class="qrow">${SECTIONS.filter(s => !s[3] && s[0] !== sub).map(([k, l, i]) => `<a class="qchip" data-rp="1" href="${link(k)}">${ico(i)}<span>${l}</span></a>`).join("")}<a class="qchip" href="#pilotos/${trip.id}">${ico("pilotos")}<span>Pilotos e convite</span></a><a class="qchip" data-rp="1" href="${link("inicio")}">${ico("inicio")}<span>Início</span></a></div></nav>`;
+}
 
 /* =========================== dados =========================== */
 const riderIds = () => (trip.memberIds || []).filter(u => trip.members?.[u]);
@@ -301,10 +308,11 @@ function signHTML() {
   const big = ph === "antes" ? `Faltam <b>${num(n)}</b> ${n === 1 ? "dia" : "dias"}` : ph === "durante" ? `Dia <b>${i + 1}</b>${ds.length ? ` de ${ds.length}` : d ? ` de ${d}` : ""}` : ph === "depois" ? "Expedição concluída" : "Sem data";
   const kmT = ds.filter(isRoad).reduce((s, x) => s + (dayKm(x) || 0), 0);
   return `<div class="sign">
-    <div class="label" style="color:inherit;opacity:.8">${esc(trip.name)}${d ? ` · ${d} ${d === 1 ? "dia" : "dias"}` : ""}${kmT ? ` · ~${num(kmT)} km` : ""}</div>
+    <div class="label" style="color:inherit;opacity:.8">${esc(trip.name)}${d ? ` — ${d} ${d === 1 ? "dia" : "dias"}` : ""}${kmT ? ` — ~${num(kmT)} km` : ""}</div>
     <div class="big">${big}</div>
     <div class="srow"><span><span class="arr">↑</span>${esc(trip.destino)}</span><span class="km">${fmtD(trip.inicio)}</span></div>
     <div class="srow"><span><span class="arr">↓</span>${esc(trip.origem)}</span><span class="km">${fmtD(trip.fim)}</span></div>
+    <div class="signfoot"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 25V9M9.5 15.5L16 9l6.5 6.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expedição</span></div>
   </div>`;
 }
 const extrasHTML = d => [d.trilha ? `🥾 Trilha ${esc(d.trilha)}` : "", d.terra ? "🟫 tem trecho de terra" : ""].filter(Boolean).map(x => `<span class="chip">${x}</span>`).join(" ");
@@ -339,7 +347,7 @@ function vInicio() {
   return `<div class="view">
     ${signHTML()}
     ${!ds.length ? `<div class="card"><h3>Comece pelo roteiro</h3><p class="muted" style="margin:0">Monte os dias da viagem: de onde sai, para onde vai e por onde passa. O app calcula os km, as horas de estrada, o tempo e onde abastecer.</p><a class="btn primary" href="${link("roteiro")}">Montar o roteiro</a></div>`
-      : f ? dayPreview(f, ph === "durante" && f.date === todayISO() ? "Hoje" : ph === "antes" ? "Prévia do dia 1" : f.date > todayISO() ? "Próximo dia" : "Último dia") : ""}
+      : f ? `<div class="homegrid">${dayPreview(f, ph === "durante" && f.date === todayISO() ? "Hoje" : ph === "antes" ? "Prévia do dia 1" : f.date > todayISO() ? "Próximo dia" : "Último dia")}${f.geo?.pts ? `<div class="card homemap"><div class="label">Rota do dia ${f.n}</div><div id="homeMap" class="map"></div><a class="small" href="${link("mapa", f.id)}">Abrir o mapa</a></div>` : ""}</div>` : ""}
     <div class="stats">
       ${ck.map(c => `<a class="stat" href="${link("checklist", c.u)}"><div class="v">${c.pct == null ? "—" : c.pct + "%"}</div><div class="k">checklist ${esc(rname(c.u))}</div></a>`).join("")}
       <a class="stat" href="${link("gastos")}"><div class="v sm">${brl(st.total)}</div><div class="k">gastos divididos</div></a>
@@ -1202,39 +1210,54 @@ async function photoSheet(id) {
 
 /* =========================== ROADBOOK =========================== */
 function vRoadbook() {
-  const ds = days(), fmt = ls.get("rbFmt", "a4");
-  document.documentElement.dataset.rb = fmt;
+  const ds = days(), fmt = ls.get("rbFmt", "a4"), sty = ls.get("rbSty", "caderno");
+  document.documentElement.dataset.rb = fmt; document.documentElement.dataset.rbs = sty;
   let ps = document.getElementById("rbPage"); if (!ps) { ps = document.createElement("style"); ps.id = "rbPage"; document.head.appendChild(ps); }
   ps.textContent = fmt === "10x15" ? "@media print { @page { size: 100mm 150mm; margin: 5mm; } }" : "@media print { @page { size: A4; margin: 10mm; } }";
+  const seg = (key, cur, opts) => `<div class="seg sm" style="max-width:320px">${opts.map(([k, l]) => `<button type="button" data-t="${key}" data-v="${k}" aria-pressed="${cur === k}">${l}</button>`).join("")}</div>`;
   return `<div class="view rbview">
     <div class="noprint">${back()}<div class="between"><h2>Roadbook</h2><button class="btn primary sm" data-t="print">${ico("imprimir")} Imprimir ou salvar PDF</button></div>
-      <div class="seg sm" style="max-width:320px">${[["a4", "Folha A4"], ["10x15", "Cartão 10×15"]].map(([k, l]) => `<button type="button" data-t="rbFmt" data-v="${k}" aria-pressed="${fmt === k}">${l}</button>`).join("")}</div>
-      <p class="muted small" style="margin:0">No celular, escolha “Salvar como PDF” na hora de imprimir. O 10×15 cabe no bolso do tanque ou no porta-mapa.</p></div>
+      <div class="rbopts">${seg("rbFmt", fmt, [["a4", "Folha A4"], ["10x15", "Cartão 10×15"]])}${seg("rbSty", sty, [["caderno", "Caderno"], ["limpo", "Limpo"]])}</div>
+      <p class="muted small" style="margin:0">Cada dia cabe em uma folha. No celular, escolha “Salvar como PDF” na hora de imprimir. O 10×15 cabe no bolso do tanque ou no porta-mapa.</p></div>
     <div class="rb">
-      <div class="rbcover"><b>${esc(trip.name)}</b><span>${esc(trip.origem)} → ${esc(trip.destino)}${trip.inicio ? ` · ${fmtD(trip.inicio)} a ${fmtD(trip.fim)}` : ""}</span><span>${ds.length} dias · ~${num(ds.reduce((t, d) => t + (dayKm(d) || 0), 0))} km de moto</span><span>${riderIds().map(u => esc([rider(u).nome, rider(u).moto].filter(Boolean).join(" · "))).join(" | ")}</span></div>
-      ${ds.map(d => { const lg = lodgingFor(d), st = dayStops(d), ar = dayArrive(d); return `<section class="rbday" style="--dc:${dayColor(d)}">
+      <div class="rbcover"><b>${esc(trip.name)}</b><span>${esc(trip.origem)} → ${esc(trip.destino)}${trip.inicio ? ` — ${fmtD(trip.inicio)} a ${fmtD(trip.fim)}` : ""}</span><span>${ds.length} dias — ~${num(ds.reduce((t, d) => t + (dayKm(d) || 0), 0))} km de moto</span><span>${riderIds().map(u => esc([rider(u).nome, rider(u).moto].filter(Boolean).join(" — "))).join(" | ")}</span></div>
+      ${ds.map(d => { const lg = lodgingFor(d), st = dayStops(d), ar = dayArrive(d), P = splitPlaces(d.pontos); return `<section class="rbday" style="--dc:${dayColor(d)}">
         <header><span class="rbn">${d.n}</span><div><b>${d.date ? `${WDL[parseISO(d.date).getDay()]}, ${fmtD(d.date)}` : "Dia " + d.n}</b><small>${TIPO[d.tipo || "estrada"]}</small></div>${dayKm(d) ? `<span class="rbkm">${num(dayKm(d))} km</span>` : ""}</header>
         <h3>${esc(dayTitle(d))}</h3>
-        ${splitPlaces(d.pontos).length ? `<div class="rbbox"><div class="rblabel">O que tem no dia</div><div>${splitPlaces(d.pontos).map(esc).join(" · ")}</div></div>` : ""}
-        ${hasRoute(d) || d.saida ? `<div class="rbbox"><div class="rblabel">Horário</div><div>${d.saida ? `Saída <b>${hhmm(toH(d.saida))}</b>` : "Saída —"}${ar != null && isRoad(d) ? ` · chegada <b>~${hhmm(ar)}</b>` : ""}${isRoad(d) && dayHours(d) ? ` · ${dur(dayHours(d))} de estrada` : ""}${d.trilha ? ` · trilha ${esc(d.trilha)}` : ""}${d.terra ? " · tem trecho de terra" : ""}</div></div>` : ""}
+        ${P.length ? `<div class="rbbox"><div class="rblabel">O que tem no dia</div><div>${P.map(esc).join(" → ")}</div></div>` : ""}
+        ${hasRoute(d) || d.saida ? `<div class="rbbox"><div class="rblabel">Horário</div><div>${d.saida ? `Saída <b>${hhmm(toH(d.saida))}</b>` : "Saída —"}${ar != null && isRoad(d) ? ` — chegada <b>~${hhmm(ar)}</b>` : ""}${isRoad(d) && dayHours(d) ? ` — <b>${dur(dayHours(d))}</b> de estrada` : ""}${d.trilha ? ` — trilha ${esc(d.trilha)}` : ""}${d.terra ? " — tem trecho de terra" : ""}</div></div>` : ""}
         ${hasRoute(d) ? `
-        ${st.length > 1 ? `<div class="rbbox"><div class="rblabel">Caminho</div><div class="rbpath">${st.map(s => `<span>${esc(s.name)}<small>${s.km ? "km " + num(s.km) + " · " : ""}~${hhmm(s.eta)}</small></span>`).join("<i>↓</i>")}</div></div>` : ""}
+        ${st.length > 1 ? `<div class="rbbox"><div class="rblabel">Caminho</div><div class="rbpath">${st.map((s, k) => `<span><b>${esc(s.name)}</b><small>${k === 0 ? "saída " : s.km ? "km " + num(s.km) + " — " : ""}~${hhmm(s.eta)}</small></span>`).join("")}</div></div>` : ""}
         <div class="rbbox"><div class="rblabel">Abastecimento</div><div data-fuel="${d.id}" data-compact="1">—</div></div>` : ""}
         <div class="rbbox"><div class="rblabel">Tempo</div><div data-wx="${d.id}">—</div></div>
         ${rbPoints(d)}
-        <div class="rbbox"><div class="rblabel">Pernoite</div><div>${lg ? `<b>${esc(lg.nome)}</b>${[lg.end || lg.cidade, lg.tel, nightOf(lg, d)].filter(Boolean).map(x => " · " + esc(x)).join("")}${lodgeExtras(lg) ? " · " + lodgeExtras(lg) : ""}` : esc(d.pernoite || "—")}</div></div>
-        ${d.nota ? `<div class="rbbox"><div class="rblabel">Notas</div><div>${esc(d.nota)}</div></div>` : ""}
+        <div class="rbbox"><div class="rblabel">Pernoite</div><div>${lg ? `<b>${esc(lg.nome)}</b>${[lg.end || lg.cidade, lg.tel, nightOf(lg, d)].filter(Boolean).map(x => " — " + esc(x)).join("")}${lodgeExtras(lg) ? " — " + lodgeExtras(lg) : ""}` : esc(d.pernoite || "—")}</div></div>
+        ${d.nota ? `<div class="rbbox rbnote"><div class="rblabel">Notas</div><div>${hl(d.nota)}</div></div>` : ""}
       </section>`; }).join("")}
       ${rbContacts()}
-      <div class="rbfoot">Emergência: 190 Polícia · 191 PRF · 192 SAMU · 193 Bombeiros · Feito no Expedição</div>
+      <div class="rbfoot">Emergência: 190 Polícia — 191 PRF — 192 SAMU — 193 Bombeiros — Feito no Expedição</div>
     </div>
   </div>`;
 }
+// cada dia tem que caber numa folha: encolhe o que passar do tamanho da página (só na hora de imprimir)
+function fitRb(on) {
+  const fmt = ls.get("rbFmt", "a4"), mm = v => v * 96 / 25.4;
+  const W = fmt === "10x15" ? mm(90) : mm(190), H = fmt === "10x15" ? mm(140) : mm(277) - 4;
+  document.querySelectorAll(".rb > section").forEach(el => {
+    el.style.zoom = ""; el.style.width = ""; if (!on) return;
+    el.style.width = W + "px";
+    const prev = el.previousElementSibling, used = prev?.classList.contains("rbcover") ? prev.offsetHeight + mm(6) : 0;
+    const h = el.offsetHeight; el.style.zoom = h > H - used ? Math.max(.45, (H - used) / h).toFixed(3) : "";
+    el.style.width = "";
+  });
+}
+addEventListener("beforeprint", () => { if (document.documentElement.dataset.rb) fitRb(true); });
+addEventListener("afterprint", () => { if (document.documentElement.dataset.rb) fitRb(false); });
 
 // pontos marcados no mapa para o dia (cachoeira, posto, atenção…)
 function rbPoints(d) {
   const P = Object.values(TD().points || {}).filter(p => p.dayId === d.id);
-  return P.length ? `<div class="rbbox"><div class="rblabel">Pontos marcados</div><div>${P.map(p => `${p.type === "perigo" ? "⚠ " : ""}<b>${esc(p.name)}</b>${p.nota ? " — " + esc(p.nota) : ""}`).join("<br>")}</div></div>` : "";
+  return P.length ? `<div class="rbbox"><div class="rblabel">Pontos marcados</div><div>${P.map(p => `${p.type === "perigo" ? "⚠ " : ""}<b>${esc(p.name)}</b>${p.nota ? " — " + hl(p.nota) : ""}`).join("<br>")}</div></div>` : "";
 }
 // última página: hospedagens e fichas de emergência, para ter no papel sem sinal
 function rbContacts() {
@@ -1242,8 +1265,8 @@ function rbContacts() {
   const F = riderIds().map(u => ({ u, e: TD().riders?.[u]?.emerg || {} })).filter(x => EMERG.some(([k]) => x.e[k]));
   if (!L.length && !F.length) return "";
   return `<section class="rbday rbcontacts"><header><span class="rbn">☎</span><div><b>Contatos</b><small>hospedagens e fichas de emergência</small></div></header>
-    ${L.length ? `<div class="rbbox"><div class="rblabel">Hospedagens</div><div>${L.map(l => { const d = days()[lodgeIdx(l)]; return `<b>${esc(l.nome)}</b> · ${d ? `dia ${d.n}${d.date ? " " + fmtD(d.date) : ""}` : ""}${nights(l) > 1 ? `, ${nights(l)} noites` : ""}${[l.end || l.cidade, l.tel, l.checkin ? "check-in " + l.checkin : ""].filter(Boolean).map(x => " · " + esc(x)).join("")}`; }).join("<br>")}</div></div>` : ""}
-    ${F.map(({ u, e }) => `<div class="rbbox"><div class="rblabel">Ficha de ${esc(rname(u))}</div><div>${EMERG.filter(([k]) => e[k]).map(([k, l]) => `${l}: <b>${esc(e[k])}</b>`).join(" · ")}</div></div>`).join("")}
+    ${L.length ? `<div class="rbbox"><div class="rblabel">Hospedagens</div><div>${L.map(l => { const d = days()[lodgeIdx(l)]; return `<b>${esc(l.nome)}</b> — ${d ? `dia ${d.n}${d.date ? " " + fmtD(d.date) : ""}` : ""}${nights(l) > 1 ? `, ${nights(l)} noites` : ""}${[l.end || l.cidade, l.tel, l.checkin ? "check-in " + l.checkin : ""].filter(Boolean).map(x => " — " + esc(x)).join("")}`; }).join("<br>")}</div></div>` : ""}
+    ${F.map(({ u, e }) => `<div class="rbbox"><div class="rblabel">Ficha de ${esc(rname(u))}</div><div>${EMERG.filter(([k]) => e[k]).map(([k, l]) => `${l}: <b>${esc(e[k])}</b>`).join(" — ")}</div></div>`).join("")}
   </section>`;
 }
 
@@ -1266,12 +1289,10 @@ function vResumo() {
     ${kmBars(ds)}
     ${acertoCard(st)}
     <div class="card"><h3>Pilotos</h3>${riderIds().map(u => { const F = real.find(x => x.u === u).F; return `<div class="between" style="border-top:1px solid var(--line);padding-top:8px"><div><b>${esc(rider(u).nome || "")}</b><div class="muted small">${esc(rider(u).moto || "")}</div></div><div class="r small">${F.km ? `${num(F.km)} km rodados<br>` : ""}${F.real ? `${num(F.real, 1)} km/L real` : ""}<br>custo ${brl(myCost(u))}</div></div>`; }).join("")}</div>
-    <div class="card"><h3>Planejado x realizado</h3>${road.map(d => { const n = logs().filter(l => l.date === d.date); return `<div class="pr"><b>Dia ${d.n}</b> ${esc(dayTitle(d))}<small>${dayKm(d) ? num(dayKm(d)) + " km planejados" : ""}${n.length ? " · " + n.length + " anotação" + (n.length > 1 ? "ões" : "") : ""}</small></div>`; }).join("") || `<p class="muted" style="margin:0">Sem dias de estrada.</p>`}
-      <p class="muted small" style="margin:0">Os km rodados vêm do hodômetro dos abastecimentos; as anotações, do diário de bordo.</p></div>
-    </div><div class="col">
-    ${P.length ? `<div class="card"><h3>Fotos</h3><div class="pgrid">${P.slice(0, 12).map(p => `<button class="ph" data-t="photo" data-id="${p.id}"><img src="${p.thumb}" alt="" loading="lazy"></button>`).join("")}</div>${P.length > 12 ? `<a href="${link("fotos")}">Ver as ${P.length}</a>` : ""}</div>` : ""}
-    <div class="card"><h3>Diário</h3>${logs().slice(0, 6).map(n => `<div class="note-entry"><b>${esc(rname(n.rider))} · ${n.date ? fmtD(n.date) : ""}</b><p>${esc(n.texto)}</p></div>`).join("") || `<p class="muted" style="margin:0">Nenhuma anotação ainda.</p>`}</div>
-    </div></div>
+    <div class="card"><h3>Planejado × realizado</h3>
+      <table class="tbl"><thead><tr><th>Dia</th><th class="r">Planejado</th><th class="r">Realizado</th></tr></thead><tbody>${road.map(d => { const n = logs().filter(l => l.date === d.date); return `<tr><td><b>${d.n}</b> ${esc(dayTitle(d))}${n.length ? `<small class="muted"> — ${n.length} anotação${n.length > 1 ? "ões" : ""}</small>` : ""}</td><td class="r">${dayKm(d) ? num(dayKm(d)) + " km" : "—"}</td><td class="r muted">—</td></tr>`; }).join("") || `<tr><td colspan="3" class="muted">Sem dias de estrada.</td></tr>`}</tbody>
+      ${real.some(x => x.F.km) ? `<tfoot><tr><td>Total rodado (hodômetro)</td><td class="r">${num(km)} km</td><td class="r"><b>${num(real.reduce((t, x) => t + (x.F.km || 0), 0))} km</b></td></tr></tfoot>` : ""}</table>
+      <p class="muted small" style="margin:0">O realizado aparece conforme você lança os abastecimentos com hodômetro (em Gastos) e anota no diário. O registro de saída e chegada de cada dia vem na próxima versão.</p></div>
   </div>`;
 }
 function kmBars(ds) {
@@ -1301,11 +1322,12 @@ function shareSummary() {
 export function renderTrip(t, sub, extra) {
   trip = t; store.openTrip(t.id);
   if (sub !== "pilotando") stopRide();
-  if (sub !== "roadbook") delete document.documentElement.dataset.rb;
+  if (sub !== "roadbook") { delete document.documentElement.dataset.rb; delete document.documentElement.dataset.rbs; }
   if (!TD().ready && sub !== "roteiro" && sub !== "inicio" && sub !== "mapa" && sub !== "tempo" && sub !== "roadbook" && sub !== "abastecer" && sub !== "pilotando") return `<div class="view"><p class="muted center pad">Carregando a viagem…</p></div>`;
   const V = { inicio: vInicio, roteiro: vRoteiro, mapa: () => vMapa(extra), tempo: vTempo, abastecer: vAbastecer, checklist: () => vChecklist(extra), gastos: vGastos, diario: vDiario, seguranca: vSeguranca,
     pilotando: vPilotando, hospedagem: vHospedagem, pendencias: vPendencias, revisao: vRevisao, fotos: vFotos, roadbook: vRoadbook, resumo: vResumo, mais: vMais }[sub || "inicio"] || vInicio;
-  return V();
+  const html = V();
+  return QNAV_SKIP.has(sub || "inicio") ? html : html.replace(/<\/div>\s*$/, qnav(sub) + "</div>");
 }
 export function afterRender(sub) {
   fillWx(); fillFuel();
@@ -1316,11 +1338,29 @@ export function afterRender(sub) {
   if (sub === "revisao") bindRevisao();
   if (sub === "fotos") bindFotos();
   if (sub === "pilotando") startRide();
+  if (!sub || sub === "inicio") mountHome();
+}
+// mapa pequeno do dia em foco, só em tela larga
+async function mountHome() {
+  const el = $("#homeMap"); if (!el || !matchMedia("(min-width: 1000px)").matches) return;
+  const f = focusDay(); if (!f?.geo?.pts) return;
+  let L; try { L = await ensureLeaflet(); } catch (e) { return; }
+  if (!el.isConnected) return; el.innerHTML = "";
+  const hv = new MapView(L, el, { style: mapStyle(), onPin: () => {}, onPlace: () => {} });
+  const a = f.geo.pts[0], b = f.geo.pts[f.geo.pts.length - 1], loop = distKm(a, b) < 3, pts = [];
+  if (!loop) pts.push({ id: "s", lat: a.lat, lng: a.lng, color: "#0b6b3a", type: "saida", name: a.name });
+  pts.push({ id: "c", lat: b.lat, lng: b.lng, color: dayColor(f), type: loop ? "mirante" : "chegada", name: loop ? dayTitle(f) : b.name, order: f.n });
+  hv.setPoints(pts, "home" + f.geo.sig);
+  const line = await dayLine(f); if (hv.alive() && line) hv.setRoutes([{ latlngs: line, color: dayColor(f) }]);
 }
 // O mapa não é redesenhado a cada mudança (perderia o zoom): só os pontos e as linhas
 export const keepMap = sub => sub === "mapa" && mapView?.alive();
 export const refreshMap = () => updateMap();
 
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-rp]"); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault(); location.replace(a.getAttribute("href"));   // troca a tela sem empilhar: "voltar" sempre cai no Início
+});
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-t]"); if (!b || !trip) return;
   const t = b.dataset.t, id = b.dataset.id, v = b.dataset.v, d = id ? days().find(x => x.id === id) : null;
@@ -1378,6 +1418,7 @@ document.addEventListener("click", async e => {
     case "photo": photoSheet(id); break;
     case "print": window.print(); break;
     case "rbFmt": ls.set("rbFmt", v); redraw(); break;
+    case "rbSty": ls.set("rbSty", v); redraw(); break;
     case "shareSum": shareSummary(); break;
   }
 });

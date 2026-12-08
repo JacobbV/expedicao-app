@@ -4,7 +4,7 @@
 
 > Nome provisório. Evolução do app [Expedição Chapada](https://github.com/JacobbV/expedicao-chapada), que continua separado, só para a viagem do Jacó e do Kaique.
 
-**Status:** em construção · **Versão atual:** 3.3.0 ([histórico](#histórico-de-versões))
+**Status:** em construção · **Versão atual:** 3.3.1 ([histórico](#histórico-de-versões))
 
 ## O que o app vai ter
 
@@ -45,6 +45,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **3.3.1** | 08/12/2026 | **Atalhos e roadbook:** fileira de atalhos no pé de cada tela e “voltar” direto ao Início · **roadbook estilo caderno** (ou limpo), um dia por folha, caminho em duas colunas, texto justificado e horas/km em negrito, capa sem folha vazia · placa com a seta da marca · Início com mapa do dia no computador · postos consultados em fila, com novas tentativas e servidor reserva · planejado × realizado em tabela |
 | **3.3.0** | 21/11/2026 | **Fechar a Chapada:** pernoite do dia mostra a hospedagem (endereço, valor, check-in, garagem, café, Navegar até lá, WhatsApp); hospedagem com **noites seguidas**; tela de Hospedagem com total e noites resolvidas; **Resumo** com km por dia e **acerto de contas** (pagou / parte / saldo / quem paga a quem), também no texto compartilhado; **Roadbook** com pontos marcados do dia e página de **contatos** (hospedagens e fichas de emergência); **📴 Preparar para ficar sem sinal** (rotas, postos, tempo, app e mapa no aparelho); service worker guarda até ~3.000 pedaços de mapa já vistos (sem baixar áreas inteiras, conforme a política de uso do OpenStreetMap) |
 | **3.2.0** | 21/11/2026 | **📍 Marcar no mapa** os lugares do caminho que a busca não acha (fica em `days[].pins`); **link longo do Google Maps** vira as paradas do caminho, com a posição exata; coordenadas aceitas no caminho; conferência de distância (lugar achado longe demais fica de fora, com aviso) e busca de pontos só em volta do ponto anterior; “Conferir os pontos no mapa” no menu do dia; janelas com sombra, centralizadas no computador e por cima do mapa; passeio curto não consulta posto |
 | **3.1.0** | 21/11/2026 | Tipo de dia **Estrada + passeio**; passeio com saída, caminho, km, link, trilha, terra e **cor por circuito**; caminho separado por “·” e com pontos que não são cidade (Nominatim); aviso de lugar não achado; roteiro em **lista** ou detalhado; postos buscados por trechos com servidor reserva e aviso claro quando a busca falha; **🔒 Meus gastos** (preparação privada em `private/{uid}/prep`, “exibir para o grupo”) e **importar planilha** da Expedição Chapada |
@@ -66,13 +67,14 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 | [GitHub Pages](https://pages.github.com) | hospedagem | serviço do GitHub |
 | [Overpass](https://fonts.google.com/specimen/Overpass) (Delve Withrington) | fonte principal | SIL OFL 1.1 |
 | [Overpass Mono](https://fonts.google.com/specimen/Overpass+Mono) | números | SIL OFL 1.1 |
+| [Caveat](https://fonts.google.com/specimen/Caveat) (Impallari Type) | letra de caneta do roadbook estilo caderno | SIL OFL 1.1 |
 | [Fraunces](https://fonts.google.com/specimen/Fraunces) (Undercase Type) | títulos do estilo Trilha | SIL OFL 1.1 |
 | [Google Fonts](https://fonts.google.com) | entrega das fontes | serviço do Google |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | mapa, postos e nomes de lugares · © colaboradores do OpenStreetMap | ODbL 1.0 |
 | [OpenTopoMap](https://opentopomap.org) | estilo Relevo do mapa | CC BY-SA 3.0 |
 | [Leaflet](https://leafletjs.com) | mapa interativo (via unpkg) | BSD-2-Clause |
 | [OSRM](https://project-osrm.org) | rota pela estrada e km de cada dia (servidor público de demonstração) | BSD-2-Clause · dados ODbL |
-| [Overpass API](https://overpass-api.de) e [overpass.kumi.systems](https://overpass.kumi.systems) (reserva) | postos de combustível perto da estrada | dados ODbL |
+| [Overpass API](https://overpass-api.de) e [overpass.kumi.systems](https://overpass.kumi.systems) e [overpass.private.coffee](https://overpass.private.coffee) (reservas) | postos de combustível perto da estrada | dados ODbL |
 | [Nominatim](https://nominatim.org) | nome da cidade pela posição e pontos que não são cidade (cachoeira, mirante) | dados ODbL |
 | [Open-Meteo](https://open-meteo.com) | previsão, clima típico e busca de cidades | CC BY 4.0 · grátis só para uso não comercial |
 | [GeoNames](https://www.geonames.org) | base das cidades usada pelo Open-Meteo | CC BY 4.0 |
