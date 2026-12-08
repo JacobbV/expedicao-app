@@ -3,7 +3,7 @@
 import { store, getState, newId } from "./store.js";
 import { $, esc, pad, todayISO, parseISO, diffDays, addDays, WD, WDL, fmtD, fmtDW, num, brl, parseNum, hhmm, dur, toH, nowHM, low,
   toast, openSheet, closeSheet, armed, ls, downloadFile, isMobile, ico } from "./util.js";
-import { geocode, roadRoute, fuelOnRoute, forgetFuel, planFuel, distKm, along, lineKm, getPos, POS_ERR, placeName, coordOf, parseGmapsLink } from "./geo.js";
+import { placesNear, geocode, roadRoute, fuelOnRoute, forgetFuel, planFuel, distKm, along, lineKm, getPos, POS_ERR, placeName, coordOf, parseGmapsLink } from "./geo.js";
 import { wxInfo, wxPlan, wxDay, wxDayCached, wxTypical, wxTypicalCached, windFrom } from "./weather.js";
 import { ensureLeaflet, MapView } from "./map.js";
 
@@ -28,6 +28,7 @@ export const SECTIONS = [
   ["seguranca", "Segurança", "escudo"],
   ["pilotando", "Modo pilotando", "velocimetro"],
   ["hospedagem", "Hospedagem", "cama"],
+  ["perto", "Perto do pernoite", "mapa"],
   ["pendencias", "Pendências", "pendencia"],
   ["revisao", "Revisão das motos", "chave"],
   ["fotos", "Fotos", "foto"],
@@ -116,7 +117,7 @@ const lodgeExtras = l => [l.checkin ? `check-in ${esc(l.checkin)}` : "", l.garag
 const nightOf = (l, d) => nights(l) > 1 ? `noite ${d.i - lodgeIdx(l) + 1} de ${nights(l)}` : "";
 function pernoiteHTML(d) {
   const lg = lodgingFor(d);
-  if (!lg) return `${d.pernoite ? `🛏️ ${esc(d.pernoite)} ` : ""}<button class="linkbtn" data-t="newLodge" data-v="${d.id}">${d.pernoite ? "+ escolher a hospedagem" : "+ hospedagem"}</button>`;
+  if (!lg) return `${d.pernoite ? `🛏️ ${esc(d.pernoite)} ` : ""}<button class="linkbtn" data-t="newLodge" data-v="${d.id}">${d.pernoite ? "+ escolher a hospedagem" : "+ hospedagem"}</button> <a class="linkbtn" href="${link("perto", d.id + "/dormir")}">ver o que tem perto</a>`;
   const sub = [lg.end || lg.cidade, lg.valor ? brl(lg.valor) + (nights(lg) > 1 ? ` (${nights(lg)} noites)` : "") : "", nightOf(lg, d), lodgeExtras(lg)].filter(Boolean);
   return `<div>🛏️ <b>${esc(lg.nome)}</b> <span class="chip ${lg.status === "ideia" ? "" : "ok"}">${STATUS[lg.status] || "Opção"}</span></div>
     ${sub.length ? `<div class="small muted">${sub.map(x => x.includes("<") ? x : esc(x)).join(" · ")}</div>` : ""}
@@ -355,6 +356,8 @@ function vInicio() {
       <a class="stat" href="${link("gastos")}"><div class="v sm">${brl(st.total)}</div><div class="k">gastos divididos</div></a>
       <a class="stat" href="${link("pendencias")}"><div class="v">${pend}</div><div class="k">pendências abertas</div></a>
     </div>
+    ${ph === "durante" && f && f.date === todayISO() && isRoad(f) ? dcCard(f) : ""}
+    ${lastAlertCard()}
     ${ph === "antes" || ph === "durante" || ph === "sem" ? offlineCard() : ""}
     ${maisGrid()}
   </div>`;
@@ -657,12 +660,13 @@ async function updateMap() {
   mapView.setPoints(pts, key);
   const lines = await Promise.all(ds.map(dayLine));
   if (!mapView.alive()) return;
-  mapView.setRoutes(lines.map((l, i) => l && ({ latlngs: l, color: dayColor(ds[i]) })).filter(Boolean));
+  const done = ds.flatMap(d => trails(d.id).filter(t => t.pts?.length > 1).map(t => ({ latlngs: t.pts, color: "#111", dashed: true })));
+  mapView.setRoutes([...lines.map((l, i) => l && ({ latlngs: l, color: dayColor(ds[i]) })).filter(Boolean), ...done]);
   const info = $("#mapInfo");
   if (info) { const km = ds.reduce((s, d) => s + (dayKm(d) || 0), 0);
     info.innerHTML = ds.length ? `<div class="card"><div class="between"><b>${mapDay === "all" ? "Toda a viagem" : esc(dayTitle(ds[0]))}</b><span class="tag-y">${num(km)} km</span></div>
       ${mapDay !== "all" ? `<div class="row">${gmapsUrl(ds[0]) ? `<a class="btn sm" href="${gmapsUrl(ds[0])}" target="_blank" rel="noopener">Abrir no Google Maps</a>` : ""}${wazeUrl(ds[0]) ? `<a class="btn sm" href="${wazeUrl(ds[0])}" target="_blank" rel="noopener">Waze</a>` : ""}</div>` : ""}
-      <p class="muted small" style="margin:0">A linha segue as cidades do caminho, na cor do dia. Bandeira verde: saída; colorida: chegada. Para a rota exata do Google, use o botão do Google Maps.</p></div>`
+      <p class="muted small" style="margin:0">A linha segue as cidades do caminho, na cor do dia. Tracejado preto: o trecho que o GPS gravou no Modo pilotando. Bandeira verde: saída; colorida: chegada. Para a rota exata do Google, use o botão do Google Maps.</p></div>`
       : `<div class="card"><p class="muted" style="margin:0">Nenhum dia de estrada com rota ainda. Monte o roteiro e o caminho aparece aqui.</p></div>`; }
   if (mapDay === "all" && !ds.length) mapView.map.setView([-14.2, -51.9], 4);
 }
@@ -676,8 +680,8 @@ function pinSheet(pid) {
     <div class="row"><a class="btn sm" href="${link("roteiro")}#d-${d.id}">Ver no roteiro</a>${gmapsUrl(d) ? `<a class="btn sm" href="${gmapsUrl(d)}" target="_blank" rel="noopener">Google Maps</a>` : ""}</div>
     <div class="actions"><button class="btn" data-close="1">Fechar</button></div>`);
 }
-function pointForm(id, ll) {
-  const p = id ? TD().points?.[id] : { name: "", type: "ponto", nota: "", dayId: mapDay !== "all" ? mapDay : "", lat: ll?.lat, lng: ll?.lng };
+function pointForm(id, ll, pre) {
+  const p = id ? TD().points?.[id] : { name: "", type: "ponto", nota: "", dayId: mapDay !== "all" ? mapDay : "", lat: ll?.lat, lng: ll?.lng, ...(pre || {}) };
   openSheet(`<h3>${id ? "Editar ponto" : "Novo ponto no mapa"}</h3>
     <form id="pF"><label class="field"><span>Nome</span><input id="pN" value="${esc(p.name)}" required placeholder="Ex.: Mirante da serra"></label>
     <div class="grid2"><label class="field"><span>Tipo</span><select id="pT">${Object.entries(PTYPES).map(([k, l]) => `<option value="${k}" ${p.type === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -749,9 +753,14 @@ function stopsSheet(d) {
 /* =========================== ABASTECIMENTO =========================== */
 function vAbastecer() {
   const ds = days().filter(hasRoute), kmT = ds.reduce((s, d) => s + (dayKm(d) || 0), 0), price = Number(trip.gasPrice) || null;
-  return `<div class="view">${back()}<div class="between"><h2>Abastecimento</h2><button class="btn sm" data-t="gasPrice">${price ? brl(price) + "/L" : "Preço da gasolina"}</button></div>
+  return `<div class="view">${back()}<div class="between"><h2>Abastecimento</h2><div class="row"><button class="btn sm primary" data-t="fuelQuick">+ Abasteci</button><button class="btn sm" data-t="gasPrice">${price ? brl(price) + "/L" : "Preço da gasolina"}</button></div></div>
     <div class="stats">${riderIds().map(u => { const c = fuelCons(u), aut = autonomy(u), L = c ? kmT / c : null;
       return `<div class="stat"><div class="v sm">${aut ? "~" + num(aut) + " km" : "—"}</div><div class="k"><b>${esc(rname(u))}</b> · ${c ? num(c, 1) + " km/L" + (realCons(u) ? " real" : "") : "sem consumo"}${L ? ` · ~${num(L)} L${price ? " · " + brl(L * price) : ""} na viagem` : ""}</div></div>`; }).join("")}</div>
+    ${riderIds().map(u => { const F = fuelLog(u); if (!F.L.length) return ""; const full = F.L.filter(e => e.cheio !== false && e.odo), lf = full[full.length - 1], now = lastOdo(u), aut = autonomy(u) * 0.8, since = lf && now > lf.odo ? now - lf.odo : null, cons = fuelCons(u);
+      return `<div class="card"><div class="between"><h3>${esc(rname(u))}: abastecimentos reais</h3><span class="muted small">${F.L.length} lançado${F.L.length > 1 ? "s" : ""}</span></div>
+        <p class="small" style="margin:0 0 6px">${F.real ? `Consumo real: <b>${num(F.real, 1)} km/L</b>${rider(u).consumo ? ` · informado ${num(Number(rider(u).consumo), 1)} km/L` : ""}` : "Para calcular o consumo real, lance pelo menos dois abastecimentos de tanque cheio com hodômetro."}</p>
+        ${since != null ? `<p class="small" style="margin:0 0 6px">Desde o último tanque cheio: <b>${num(since)} km</b>${aut ? ` (autonomia segura ~${num(aut)} km)` : ""}${aut && since > aut * 0.85 ? ` · <b>abasteça logo</b>` : ""}</p>` : ""}
+        <div class="small muted">${F.L.slice(-3).reverse().map(e => `${fmtD(e.date)} · ${e.litros ? num(e.litros, 1) + " L · " : ""}${brl(e.amount)}${e.seg ? " · " + num(e.seg.cons, 1) + " km/L" : ""}`).join("<br>")}</div></div>`; }).join("")}
     ${riderIds().some(u => !autonomy(u)) ? `<div class="note">Para calcular as paradas, cada piloto informa consumo e tanque em <a href="#pilotos/${trip.id}">Minha moto</a>.</div>` : ""}
     ${ds.length ? ds.map(d => `<div class="card"><div class="between"><b>Dia ${d.n} · ${esc(dayTitle(d))}</b><span class="muted small">${dayKm(d) ? num(dayKm(d)) + " km" : ""}</span></div>
       <div data-fuel="${d.id}"><span class="muted small">calculando…</span></div></div>`).join("") : `<div class="card"><p class="muted" style="margin:0">Nenhum dia de estrada no roteiro ainda.</p></div>`}
@@ -842,9 +851,9 @@ function vGastos() {
 }
 const catSelect = (sel, only) => `<select id="eK">${CATS.filter(c => !only || only.includes(c[0]) || c[0] === catOf(sel)[0]).map(([k, l, i]) => `<option value="${k}" ${catOf(sel)[0] === k ? "selected" : ""}>${i} ${l}</option>`).join("")}</select>`;
 const SHARED_DEF = ["hospedagem", "passeio", "estacionamento", "combustivel", "alimentacao", "pedagio"];
-function expForm(e) {
+function expForm(e, pre) {
   const isNew = !e;
-  e = e || { cat: "combustivel", amount: "", desc: "", date: todayISO(), shared: true, rider: me() };
+  e = e || { cat: "combustivel", amount: "", desc: "", date: todayISO(), shared: true, rider: me(), ...(pre || {}) };
   openSheet(`<h3>${isNew ? "Novo gasto da viagem" : "Editar gasto"}</h3>
     <form id="eF">
       <div class="grid2"><label class="field"><span>Categoria</span>${catSelect(e.cat)}</label><label class="field"><span>Valor (R$)</span><input id="eV" inputmode="decimal" value="${e.amount !== "" && e.amount != null ? num(e.amount, 2) : ""}" required placeholder="0,00"></label></div>
@@ -971,18 +980,27 @@ function vDiario() {
       ${F.L.length ? F.L.slice().reverse().map(e => `<div class="logrow"><div><b>${e.date ? fmtDW(e.date) : "—"}</b>${e.desc ? ` · ${esc(e.desc)}` : ""}<small>${num(e.odo)} km no hodômetro${e.cheio === false ? " · parcial" : ""}</small></div><div class="r"><b>${num(e.litros, 2)} L</b><small>${brl(e.amount)}</small>${e.seg ? `<span class="chip ok">${num(e.seg.cons, 1)} km/L</span>` : ""}</div></div>`).join("")
         : `<p class="muted" style="margin:0">Lance o abastecimento em Gastos (categoria Combustível) com litros e hodômetro. Entre dois tanques cheios o app calcula o consumo real, e ele passa a valer nas contas de autonomia.</p>`}
     </div>
-    <div class="card"><h3>Anotações</h3>${notes.length ? notes.map(n => `<div class="note-entry" ${n.rider === me() ? `data-t="editLog" data-id="${n.id}"` : ""}><b>${n.date ? fmtDW(n.date) : ""}</b>${n.odo ? ` <small class="muted">· ${num(n.odo)} km</small>` : ""}<p>${esc(n.texto)}</p></div>`).join("") : `<p class="muted" style="margin:0">Como foi o dia, a estrada, o que deu certo e o que mudar. Fica para o resumo da expedição.</p>`}</div>
+    <div class="card"><h3>Anotações</h3>${notes.length ? notes.map(n => `<div class="note-entry" ${n.rider === me() ? `data-t="editLog" data-id="${n.id}"` : ""}><b>${n.date ? fmtDW(n.date) : ""}</b>${n.odo ? ` <small class="muted">· ${num(n.odo)} km</small>` : ""}${trailInfo(n.date, u)}<p>${esc(n.texto)}</p>${notePhotos(n.date, u)}</div>`).join("") : `<p class="muted" style="margin:0">Como foi o dia, a estrada, o que deu certo e o que mudar. Fica para o resumo da expedição.</p>`}</div>
   </div>`;
 }
+// fotos do dia da anotação (por dia do roteiro ou pela data do envio)
+const dayPhotos = date => { const dd = days().find(x => x.date === date); return photos().filter(p => (dd && p.dayId === dd.id) || (date && new Date(p.at).toISOString().slice(0, 10) === date && !p.dayId)); };
+const notePhotos = (date, u) => { const L = dayPhotos(date).filter(p => p.rider === u); return L.length ? `<div class="pgrid sm">${L.map(p => `<button class="ph" data-t="photo" data-id="${p.id}"><img src="${p.thumb}" alt="" loading="lazy"></button>`).join("")}</div>` : ""; };
+// rastro do GPS gravado no Modo pilotando (meta kind "tr")
+const trails = (dayId, u) => Object.entries(TD().meta || {}).filter(([, m]) => m.kind === "tr" && (!dayId || m.dayId === dayId) && (!u || m.rider === u)).map(([id, m]) => ({ id, ...m }));
+const trailInfo = (date, u) => { const dd = days().find(x => x.date === date), t = dd && trails(dd.id, u)[0]; return t?.km ? ` <small class="muted">· ${num(t.km)} km pelo GPS</small>` : ""; };
 function logForm(n) {
   const isNew = !n; n = n || { date: todayISO(), texto: "", odo: null };
   openSheet(`<h3>${isNew ? "Anotar no diário" : "Editar anotação"}</h3><form id="lgF">
     <div class="grid2"><label class="field"><span>Dia</span><input id="lgD" type="date" value="${esc(n.date)}"></label><label class="field"><span>Hodômetro (opcional)</span><input id="lgO" inputmode="numeric" value="${n.odo ?? ""}"></label></div>
     <label class="field"><span>Como foi</span><textarea id="lgT" rows="5" required>${esc(n.texto)}</textarea></label>
+    <label class="field"><span>📷 Fotos do dia <small>— opcional</small></span><input id="lgP" type="file" accept="image/*" multiple><small>Entram também em Fotos e ficam abaixo desta anotação.</small></label>
     <div class="actions">${isNew ? `<button type="button" class="btn" data-close="1">Cancelar</button>` : `<button type="button" class="btn danger" id="lgDel">Apagar</button>`}<button class="btn primary">Salvar</button></div></form>`, sh => {
     sh.querySelector("#lgF").addEventListener("submit", e => { e.preventDefault(); const texto = sh.querySelector("#lgT").value.trim(); if (!texto) return;
       const data = { rider: me(), date: sh.querySelector("#lgD").value, texto, odo: parseNum(sh.querySelector("#lgO").value), at: n.at || Date.now() };
-      if (isNew) store.add("log", data).catch(() => {}); else store.put("log", n.id, data, false).catch(() => {}); closeSheet(); toast("Anotado"); });
+      if (isNew) store.add("log", data).catch(() => {}); else store.put("log", n.id, data, false).catch(() => {}); closeSheet(); toast("Anotado");
+      const files = [...(sh.querySelector("#lgP").files || [])];
+      if (files.length) { const dd = days().find(x => x.date === data.date) || focusDay(); toast(`Enviando ${files.length} ${files.length === 1 ? "foto" : "fotos"}…`); uploadPhotos(files, dd?.id || "").then(ok => toast(ok === files.length ? "Fotos enviadas" : `${ok} de ${files.length} enviadas`)); } });
     const del = sh.querySelector("#lgDel"); if (del) armed(del, "Toque de novo para apagar", () => { store.del("log", n.id).catch(() => {}); closeSheet(); });
   });
 }
@@ -992,14 +1010,57 @@ const EMERG = [["sangue", "Tipo sanguíneo", "Ex.: O+"], ["alergias", "Alergias"
   ["contatoNome", "Contato de emergência", "Nome e parentesco"], ["contatoTel", "Telefone do contato", "(83) 9 9999-9999"], ["placa", "Placa da moto", ""], ["assistencia", "Seguro / assistência 24h", "Empresa e telefone"]];
 const NUMS = [["190", "Polícia"], ["191", "PRF (rodovias federais)"], ["192", "SAMU"], ["193", "Bombeiros"]];
 const telHref = v => "tel:" + (v || "").replace(/[^\d+]/g, "");
+/* ---------- saí / cheguei de cada dia ---------- */
+// meta kind "dc": { ev: "saida"|"chegada", dayId, rider, at, odo, lat, lng, place }
+const dcAll = () => Object.entries(TD().meta || {}).filter(([, m]) => m.kind === "dc").map(([id, c]) => ({ id, ...c }));
+const dcOf = (dayId, u, ev) => dcAll().filter(c => c.dayId === dayId && c.rider === u && c.ev === ev).sort((a, b) => b.at - a.at)[0] || null;
+const lastOdo = u => { const a = fuelLog(u).L.map(e => e.odo).filter(Boolean), b = dcAll().filter(c => c.rider === u && c.odo).sort((x, y) => y.at - x.at).map(c => c.odo); return b[0] ?? a[a.length - 1] ?? null; };
+const hmOf = at => { const d = new Date(at); return `${pad(d.getHours())}h${pad(d.getMinutes())}`; };
+// realizado de um piloto no dia: horários, km pelo hodômetro e tempo
+function dcStats(dayId, u) {
+  const s = dcOf(dayId, u, "saida"), c = dcOf(dayId, u, "chegada"); if (!s && !c) return null;
+  const km = s?.odo && c?.odo && c.odo > s.odo ? c.odo - s.odo : null, min = s && c && c.at > s.at ? Math.round((c.at - s.at) / 60000) : null;
+  return { s, c, km, min };
+}
+function dcSheet(ev, d) {
+  const u = me(), prev = lastOdo(u), isS = ev === "saida";
+  openSheet(`<h3>${isS ? "🏍️ Saí agora" : "🏁 Cheguei"}</h3><p class="muted" style="margin:0">Dia ${d.n} · ${esc(isS ? (d.origem || dayTitle(d)) : (d.destino || dayTitle(d)))} · ${nowHM().replace(":", "h")}</p>
+    <form id="dcF"><label class="field"><span>Hodômetro (km) <small>— opcional</small></span><input id="dcO" inputmode="numeric" value="${prev != null ? prev : ""}" placeholder="Ex.: 48210"><small>Com ele, o app calcula os km rodados do dia e a média real.</small></label>
+    <div class="actions"><button type="button" class="btn" data-close="1">Cancelar</button><button class="btn primary">Registrar</button></div></form>`, sh => {
+    sh.querySelector("#dcF").addEventListener("submit", async e => { e.preventDefault(); const odo = parseNum(sh.querySelector("#dcO").value) || null;
+      const id = await store.add("meta", { kind: "dc", ev, dayId: d.id, rider: u, at: Date.now(), odo, lat: null, lng: null, place: "" }).catch(() => null);
+      closeSheet(); toast(isS ? "Saída registrada" : "Chegada registrada");
+      if (!isS) offerAlert("chegada", d); else offerAlert("saida", d);
+      getPos().then(async g => { if (!g.pos || !id) return; const place = await placeName(g.pos); store.put("meta", id, { lat: g.pos.lat, lng: g.pos.lng, place }).catch(() => {}); }).catch(() => {}); });
+  });
+}
+// depois de registrar: pergunta se quer avisar o grupo
+function offerAlert(kind, d) {
+  const el = document.createElement("div"); el.className = "toast actiontoast";
+  el.innerHTML = `<span>Avisar o grupo?</span> <button class="linkbtn" data-t="alert" data-v="${kind}">Avisar</button>`; document.body.appendChild(el); setTimeout(() => el.remove(), 9000);
+  el.addEventListener("click", () => setTimeout(() => el.remove(), 50));
+}
+function dcCard(d) {
+  const u = me(), s = dcOf(d.id, u, "saida"), c = dcOf(d.id, u, "chegada");
+  const lines = riderIds().map(r => { const x = dcStats(d.id, r); if (!x) return ""; return `<li><b>${esc(rname(r))}</b>: ${x.s ? "saiu " + hmOf(x.s.at) : ""}${x.s && x.c ? " · " : ""}${x.c ? "chegou " + hmOf(x.c.at) : ""}${x.km ? ` · ${num(x.km)} km` : ""}${x.min ? ` · ${dur(x.min / 60)}` : ""}</li>`; }).join("");
+  return `<div class="card dccard"><div class="between"><h3>Hoje na estrada</h3><span class="muted small">Dia ${d.n}</span></div>
+    <div class="row">${!s ? `<button class="btn primary" data-t="dcGo" data-v="saida|${d.id}">🏍️ Saí agora</button>` : !c ? `<button class="btn primary" data-t="dcGo" data-v="chegada|${d.id}">🏁 Cheguei</button>` : `<span class="chip ok">Dia concluído</span>`}
+    <a class="btn" href="${link("pilotando")}">Modo pilotando</a><button class="btn" data-t="alert" data-v="parada">☕ Parei aqui</button></div>
+    ${lines ? `<ul class="cklist" style="margin-top:8px">${lines}</ul>` : `<p class="muted small" style="margin:8px 0 0">Registre a saída e a chegada de cada dia: o Resumo mostra o planejado × realizado.</p>`}</div>`;
+}
+
+const CK_TXT = { ok: ["✅", "chegou bem"], loc: ["📍", "mandou a localização"], saida: ["🏍️", "saiu"], chegada: ["🏁", "chegou ao destino"], parada: ["☕", "parou"] };
+const ckLine = c => { const [i, t] = CK_TXT[c.kind2] || CK_TXT.loc; const where = c.place ? (c.kind2 === "ok" || c.kind2 === "chegada" ? " em " : " perto de ") + esc(c.place) : ""; return [i, `<b>${esc(rname(c.rider))}</b> ${t}${where}`]; };
+function lastAlertCard() { const c = checkins().find(x => Date.now() - x.at < 36e5 * 20); if (!c || c.rider === me() && false) return ""; const [i, t] = ckLine(c);
+  return `<a class="card lastal" href="${link("seguranca")}" style="display:block;text-decoration:none;color:inherit"><div class="small muted">Último aviso do grupo · ${ckWhen(c.at)}</div><div>${i} ${t}</div></a>`; }
 const checkins = () => Object.entries(TD().meta || {}).filter(([, m]) => m.kind === "ck").map(([id, c]) => ({ id, ...c })).sort((a, b) => (b.at || 0) - (a.at || 0));
 const ckWhen = at => { const d = new Date(at); return `${WD[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}h${pad(d.getMinutes())}`; };
 function vSeguranca() {
   const em = u => TD().riders?.[u]?.emerg || {};
   return `<div class="view">${back()}<h2>Segurança</h2>
-    <div class="grid2"><button class="btn primary big" data-t="alert" data-v="ok">✅ Cheguei bem</button><button class="btn big" data-t="alert" data-v="loc">📍 Enviar localização</button></div>
+    <div class="grid2"><button class="btn primary big" data-t="alert" data-v="ok">✅ Cheguei bem</button><button class="btn big" data-t="alert" data-v="loc">📍 Enviar localização</button><button class="btn big" data-t="alert" data-v="saida">🏍️ Estou saindo</button><button class="btn big" data-t="alert" data-v="parada">☕ Parei aqui</button></div>
     <div class="cols"><div class="col">
-    <div class="card"><h3>Avisos do grupo</h3>${checkins().length ? `<ul class="cklist">${checkins().slice(0, 12).map(c => `<li><span>${c.kind2 === "ok" ? "✅" : "📍"}</span><div><b>${esc(rname(c.rider))}</b> ${c.kind2 === "ok" ? `chegou bem${c.place ? " em " + esc(c.place) : ""}` : `mandou a localização${c.place ? " perto de " + esc(c.place) : ""}`} · <span class="muted">${ckWhen(c.at)}</span>${c.lat != null ? ` · <a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">ver no mapa</a>` : ""}</div></li>`).join("")}</ul>` : `<p class="muted" style="margin:0">Quando alguém avisar que chegou ou mandar a localização, aparece aqui para todos.</p>`}</div>
+    <div class="card"><h3>Avisos do grupo</h3>${checkins().length ? `<ul class="cklist">${checkins().slice(0, 12).map(c => `<li><span>${ckLine(c)[0]}</span><div>${ckLine(c)[1]} · <span class="muted">${ckWhen(c.at)}</span>${c.lat != null ? ` · <a href="https://maps.google.com/?q=${c.lat},${c.lng}" target="_blank" rel="noopener">ver no mapa</a>` : ""}</div></li>`).join("")}</ul>` : `<p class="muted" style="margin:0">Quando alguém avisar que chegou ou mandar a localização, aparece aqui para todos.</p>`}</div>
     <div class="card"><h3>Números de emergência</h3><div class="row">${NUMS.map(([n, l]) => `<a class="btn sm" href="tel:${n}"><b>${n}</b>&nbsp;${l}</a>`).join("")}</div><p class="muted small" style="margin:0">Números do Brasil. Em outro país, confira os de lá antes de sair.</p></div>
     </div><div class="col">
     ${riderIds().map(u => { const e = em(u), has = EMERG.some(([k]) => e[k]); return `<div class="card"><div class="between"><h3>Ficha de ${esc(rname(u))}</h3>${u === me() ? `<button class="btn sm" data-t="emergForm">${has ? "Editar" : "Preencher"}</button>` : ""}</div>
@@ -1016,14 +1077,15 @@ function emergForm() {
   });
 }
 function sendAlert(kind) {
-  openSheet(`<h3>${kind === "ok" ? "✅ Cheguei bem" : "📍 Enviar minha localização"}</h3><div id="alBox"><p class="muted">Pegando sua localização…</p></div><button class="btn" data-close="1">Fechar</button>`, async sh => {
+  openSheet(`<h3>${{ ok: "✅ Cheguei bem", saida: "🏍️ Estou saindo", chegada: "🏁 Cheguei ao destino", parada: "☕ Parei aqui" }[kind] || "📍 Enviar minha localização"}</h3><div id="alBox"><p class="muted">Pegando sua localização…</p></div><button class="btn" data-close="1">Fechar</button>`, async sh => {
     const box = sh.querySelector("#alBox");
     const run = async () => {
       box.innerHTML = `<p class="muted">Pegando sua localização…</p>`;
       const g = await getPos(); if (!box.isConnected) return;
       const pos = g.pos || null, hm = nowHM().replace(":", "h"), where = pos ? await placeName(pos) : ""; if (!box.isConnected) return;
       const f = focusDay(), dayLine = f && f.date === todayISO() ? `🛣️ Dia ${f.n} · ${dayTitle(f)}` : "";
-      const L = kind === "ok" ? [`✅ *${myFirst()} chegou bem!*`, `📍 ${where || (f ? dayPlace(f) : "") || "Local no mapa abaixo"} · ${hm}`] : [`📍 *Localização de ${myFirst()}*`, `${where ? "Perto de " + where : "Posição no mapa abaixo"} · ${hm}`];
+      const HEAD = { ok: `✅ *${myFirst()} chegou bem!*`, chegada: `🏁 *${myFirst()} chegou${f ? " ao destino do dia " + f.n : ""}!*`, saida: `🏍️ *${myFirst()} está saindo${f && f.origem ? " de " + f.origem : ""}*`, parada: `☕ *${myFirst()} parou para descansar*` };
+      const L = HEAD[kind] ? [HEAD[kind], `📍 ${where || (kind === "saida" && f?.origem ? f.origem : f ? dayPlace(f) : "") || "Local no mapa abaixo"} · ${hm}`] : [`📍 *Localização de ${myFirst()}*`, `${where ? "Perto de " + where : "Posição no mapa abaixo"} · ${hm}`];
       if (dayLine) L.push(dayLine);
       L.push(pos ? `https://maps.google.com/?q=${pos.lat},${pos.lng}` : "(sem localização agora)", `— ${trip.name} · Expedição`);
       const text = L.join("\n"), wa = isMobile ? `whatsapp://send?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -1059,8 +1121,10 @@ function vPilotando() {
     <div class="ride-fuel" data-fuel="${d.id}" data-compact="1"></div>
     <div class="ride-btns">
       ${gmapsUrl(d) ? `<a class="rbtn go" href="${gmapsUrl(d)}" target="_blank" rel="noopener">${ico("nav")}Navegar</a>` : ""}
-      <button class="rbtn ok" data-t="alert" data-v="ok">${ico("ok")}Cheguei bem</button>
+      ${isRoad(d) && d.date === todayISO() ? (!dcOf(d.id, me(), "saida") ? `<button class="rbtn ok" data-t="dcGo" data-v="saida|${d.id}">${ico("nav")}Saí agora</button>` : !dcOf(d.id, me(), "chegada") ? `<button class="rbtn ok" data-t="dcGo" data-v="chegada|${d.id}">${ico("ok")}Cheguei</button>` : "") : `<button class="rbtn ok" data-t="alert" data-v="ok">${ico("ok")}Cheguei bem</button>`}
       <button class="rbtn" data-t="alert" data-v="loc">${ico("local")}Localização</button>
+      <button class="rbtn" data-t="fuelQuick">${ico("posto")}Abasteci</button>
+      <button class="rbtn" data-t="alert" data-v="parada">☕ Parei aqui</button>
     </div>
     <p class="ride-note" id="rNote">Tela fica acesa enquanto este modo está aberto. Pilote olhando a estrada.</p>`}
   </div>`;
@@ -1083,8 +1147,16 @@ async function startRide() {
       dot = L.circleMarker([0, 0], { radius: 9, color: "#fff", weight: 3, fillColor: "#1d8cf0", fillOpacity: 1 }); }
   } catch (e) { /* sem mapa: segue só com os números */ }
   if (!navigator.geolocation) return;
+  // rastro: guarda um ponto a cada 150 m (e salva no grupo a cada ~20 pontos), só no dia de hoje
+  const tid = `tr_${d.id}_${me()}`, old = TD().meta?.[tid], trail = { pts: old?.pts ? old.pts.slice() : [], km: old?.km || 0 }; let unsaved = 0, lastSave = Date.now();
+  const saveTrail = () => { if (!unsaved) return; unsaved = 0; lastSave = Date.now(); store.put("meta", tid, { kind: "tr", dayId: d.id, rider: me(), pts: trail.pts, km: Math.round(trail.km), at: Date.now() }, false).catch(() => {}); };
+  window.addEventListener("ride-stop", saveTrail, { once: true });
   watchId = navigator.geolocation.watchPosition(p => {
     ridePos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    if (d.date === todayISO() && (p.coords.accuracy == null || p.coords.accuracy < 100)) { const last = trail.pts[trail.pts.length - 1], dd = last ? distKm({ lat: last[0], lng: last[1] }, ridePos) : 1;
+      if (dd >= .15 && dd < 20) { trail.pts.push([+ridePos.lat.toFixed(5), +ridePos.lng.toFixed(5)]); if (last) trail.km += dd * 1.0; unsaved++;
+        if (trail.pts.length > 800) trail.pts = trail.pts.filter((_, i) => i % 2 === 0 || i === trail.pts.length - 1);
+        if (unsaved >= 20 || Date.now() - lastSave > 9e4) saveTrail(); } }
     if (dot && rm?.alive()) { dot.setLatLng([ridePos.lat, ridePos.lng]); if (!rm.map.hasLayer(dot)) dot.addTo(rm.map); if (follow) rm.map.setView([ridePos.lat, ridePos.lng], Math.max(rm.map.getZoom(), 11)); }
     const a = along(line, ridePos), left = Math.max(0, total - a.km * (total / lineKm(line)));
     const el = $("#rLeft"); if (!el) return stopRide();
@@ -1092,7 +1164,7 @@ async function startRide() {
     else $("#rNote").textContent = `Você está a ${num(a.off)} km da rota do dia.`;
   }, () => {}, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
 }
-export function stopRide() { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; try { wakeLock?.release(); } catch (e) {} wakeLock = null; }
+export function stopRide() { try { window.dispatchEvent(new Event("ride-stop")); } catch (e) {} if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; try { wakeLock?.release(); } catch (e) {} wakeLock = null; }
 
 /* =========================== HOSPEDAGEM =========================== */
 function vHospedagem() {
@@ -1104,12 +1176,12 @@ function vHospedagem() {
     ${ds.length ? ds.map(d => { const ls2 = lodgingsFor(d); return `<div class="card"><div class="between"><b>Noite do dia ${d.n}${d.date ? " · " + fmtDW(d.date) : ""}</b><span class="muted small">${esc(dayPlace(d) || "")}</span></div>
       ${ls2.length ? ls2.map(l => `<button class="lodge" data-t="editLodge" data-id="${l.id}"><div><b>${esc(l.nome)}</b><small>${[l.end || l.cidade, l.valor ? brl(l.valor) : "", nightOf(l, d), l.tel].filter(Boolean).map(esc).join(" · ")}${lodgeExtras(l) ? " · " + lodgeExtras(l) : ""}</small></div><span class="chip ${l.status === "ideia" ? "" : "ok"}">${STATUS[l.status] || "Opção"}</span></button>`).join("")
         : `<p class="muted small" style="margin:0">${d.pernoite ? "Anotado no roteiro: " + esc(d.pernoite) : "Nada ainda."}</p>`}
-      <button class="btn sm" data-t="newLodge" data-v="${d.id}">+ Opção para esta noite</button></div>`; }).join("") : `<div class="card"><p class="muted" style="margin:0">Monte o roteiro primeiro: as noites seguem os dias.</p></div>`}
+      <div class="row"><button class="btn sm" data-t="newLodge" data-v="${d.id}">+ Opção para esta noite</button><a class="btn sm" href="${link("perto", d.id + "/dormir")}">Ver pousadas perto</a></div></div>`; }).join("") : `<div class="card"><p class="muted" style="margin:0">Monte o roteiro primeiro: as noites seguem os dias.</p></div>`}
     <p class="muted small">Gasto com hospedagem entra na divisão quando você lança em Gastos. Aqui é só o planejamento.</p>
   </div>`;
 }
-function lodgeForm(l, dayId) {
-  const isNew = !l; l = l || { dayId: dayId || focusDay()?.id || "", nome: "", cidade: "", end: "", tel: "", link: "", valor: null, status: "ideia", nota: "", noites: 1, checkin: "", garagem: false, cafe: false };
+function lodgeForm(l, dayId, pre) {
+  const isNew = !l; l = l || { dayId: dayId || focusDay()?.id || "", nome: "", cidade: "", end: "", tel: "", link: "", valor: null, status: "ideia", nota: "", noites: 1, checkin: "", garagem: false, cafe: false, ...(pre || {}) };
   openSheet(`<h3>${isNew ? "Nova hospedagem" : "Editar hospedagem"}</h3><form id="hF">
     <label class="field"><span>Noite</span><select id="hD">${days().map(d => `<option value="${d.id}" ${l.dayId === d.id ? "selected" : ""}>Dia ${d.n}${d.date ? " · " + fmtD(d.date) : ""} · ${esc(dayPlace(d) || "")}</option>`).join("")}</select></label>
     <label class="field"><span>Nome</span><input id="hN" value="${esc(l.nome)}" required placeholder="Pousada, hotel, camping…"></label>
@@ -1130,6 +1202,39 @@ function lodgeForm(l, dayId) {
       closeSheet(); toast("Hospedagem salva"); });
     const del = sh.querySelector("#hDel"); if (del) armed(del, "Toque de novo para apagar", () => { store.del("lodging", l.id).catch(() => {}); closeSheet(); });
   });
+}
+
+
+/* =========================== PERTO DO PERNOITE =========================== */
+const NEAR_L = { dormir: ["Dormir", "pousada"], comer: ["Comer", "comida"], passear: ["Passear", "mirante"] };
+let nearR = 5000;
+const nightDays = () => days().filter(d => d.tipo !== "descanso" || d.geo?.pts?.length).filter(d => d.geo?.pts?.length);
+const dayEnd = d => { const q = d.geo?.pts; return q?.length ? q[q.length - 1] : null; };
+function vPerto(extra) {
+  const [dId, kind0] = (extra || "").split("/"), ds = nightDays();
+  const d = ds.find(x => x.id === dId) || (focusDay() && ds.find(x => x.id === focusDay().id)) || ds[0], kind = NEAR_L[kind0] ? kind0 : "dormir";
+  if (!d) return `<div class="view narrow">${back()}<h2>Perto do pernoite</h2><div class="card"><p class="muted" style="margin:0">Monte o caminho do dia (com as paradas e a rota calculada) para o app saber onde você vai dormir.</p></div></div>`;
+  return `<div class="view narrow">${back()}<h2>Perto do pernoite</h2>
+    <div class="chips">${ds.map(x => `<a class="chipb" data-rp="1" aria-pressed="${x.id === d.id}" href="${link("perto", x.id + "/" + kind)}">Dia ${x.n}</a>`).join("")}</div>
+    <p class="muted small" style="margin:0 0 8px">Chegada do dia ${d.n}: <b>${esc(d.destino || dayPlace(d) || "")}</b>${d.pernoite ? " · pernoite anotado: " + esc(d.pernoite) : ""}</p>
+    <div class="chips">${Object.entries(NEAR_L).map(([k, [l]]) => `<a class="chipb" data-rp="1" aria-pressed="${k === kind}" href="${link("perto", d.id + "/" + k)}">${l}</a>`).join("")}</div>
+    <div class="row" style="margin:8px 0"><label class="small muted">Raio</label><select id="nearR" data-day="${d.id}" data-kind="${kind}">${[[2000, "2 km"], [5000, "5 km"], [10000, "10 km"], [20000, "20 km"]].map(([v, l]) => `<option value="${v}" ${v === nearR ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div id="nearList" data-day="${d.id}" data-kind="${kind}"><p class="muted center pad">Procurando no OpenStreetMap…</p></div>
+    <p class="muted small">Lugares cadastrados por voluntários no OpenStreetMap (© colaboradores do OpenStreetMap, ODbL). O app não mostra nota nem preço: confirme horário e valor por telefone ou WhatsApp antes de ir.</p></div>`;
+}
+const nearCache = new Map();
+async function fillNear() {
+  const box = $("#nearList"); if (!box) return;
+  const sel = $("#nearR"); if (sel && !sel.dataset.on) { sel.dataset.on = "1"; sel.addEventListener("change", () => { nearR = +sel.value; $("#nearList").innerHTML = `<p class="muted center pad">Procurando no OpenStreetMap…</p>`; fillNear(); }); }
+  const d = days().find(x => x.id === box.dataset.day), kind = box.dataset.kind, c = d && dayEnd(d); if (!c) return;
+  const list = await placesNear(c.lat, c.lng, kind, nearR); if (!box.isConnected || box.dataset.day !== d.id || box.dataset.kind !== kind) return;
+  if (list == null) { box.innerHTML = `<div class="card"><p style="margin:0">Não consegui consultar o OpenStreetMap agora. Sem sinal ou servidor ocupado.</p><button class="btn sm" data-t="nearRetry" style="margin-top:8px">Tentar de novo</button></div>`; return; }
+  if (!list.length) { box.innerHTML = `<div class="card"><p class="muted" style="margin:0">Nada cadastrado neste raio. Aumente o raio ou procure no Google Maps pelo botão abaixo.</p><a class="btn sm" style="margin-top:8px" href="https://www.google.com/maps/search/${encodeURIComponent(kind === "dormir" ? "pousada" : kind === "comer" ? "restaurante" : "pontos turísticos")}/@${c.lat},${c.lng},13z" target="_blank" rel="noopener">Procurar no Google Maps</a></div>`; return; }
+  nearCache.set(d.id + kind, list);
+  box.innerHTML = list.map((x, i) => `<div class="card"><div class="between"><b>${esc(x.name)}</b><span class="chip">${(x.km < 1 ? Math.round(x.km * 1000) + " m" : num(x.km, 1) + " km")}</span></div>
+    <div class="small muted">${[x.type, x.addr, x.city].filter(Boolean).map(esc).join(" · ")}${x.h ? " · " + esc(x.h) : ""}</div>
+    <div class="row" style="margin-top:6px"><a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}" target="_blank" rel="noopener">Abrir no mapa</a>${x.tel ? `<a class="btn sm" href="${waHref(x.tel)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}${x.site && /^https?:/.test(x.site) ? `<a class="btn sm" href="${esc(x.site)}" target="_blank" rel="noopener">Site</a>` : ""}
+    ${kind === "dormir" ? `<button class="btn sm primary" data-t="nearLodge" data-i="${i}">Usar como hospedagem</button>` : ""}<button class="btn sm" data-t="nearPin" data-i="${i}">Marcar no mapa</button></div></div>`).join("");
 }
 
 /* =========================== PENDÊNCIAS =========================== */
@@ -1185,19 +1290,24 @@ function vFotos() {
       <div class="pgrid">${g.list.map(p => `<button class="ph" data-t="photo" data-id="${p.id}"><img src="${p.thumb}" alt="" loading="lazy"></button>`).join("")}</div></div>`).join("") || `<div class="card"><p class="muted" style="margin:0">Nenhuma foto ainda. Elas aparecem para todos os pilotos e entram no resumo da expedição.</p></div>`}
   </div>`;
 }
+// comprime e envia fotos para o dia (miniatura em photos, foto maior em photofull). Devolve quantas foram.
+async function uploadPhotos(files, dayId) {
+  let ok = 0;
+  for (const f of files) { try {
+    const th = await compress(f, 360, .7);
+    // cabe num documento do Firestore (até ~1 MB): reduz até caber
+    let full = null; for (const [mx, q] of [[1600, .8], [1280, .74], [1024, .7], [800, .66]]) { full = await compress(f, mx, q); if (full.data.length < 900000) break; }
+    if (full.data.length >= 900000) throw new Error("grande");
+    const id = newId();
+    await store.put("photofull", id, { rider: me(), data: full.data }, false);
+    await store.put("photos", id, { rider: me(), dayId, thumb: th.data, w: full.w, h: full.h, at: Date.now() }, false); ok++;
+  } catch (x) { console.error(x); } }
+  return ok;
+}
 function bindFotos() {
   $("#phIn")?.addEventListener("change", async e => {
     const files = [...(e.target.files || [])]; if (!files.length) return; const dayId = $("#phDay").value;
-    toast(`Enviando ${files.length} ${files.length === 1 ? "foto" : "fotos"}…`); let ok = 0;
-    for (const f of files) { try {
-      const th = await compress(f, 360, .7);
-      // cabe num documento do Firestore (até ~1 MB): reduz até caber
-      let full = null; for (const [mx, q] of [[1600, .8], [1280, .74], [1024, .7], [800, .66]]) { full = await compress(f, mx, q); if (full.data.length < 900000) break; }
-      if (full.data.length >= 900000) throw new Error("grande");
-      const id = newId();
-      await store.put("photofull", id, { rider: me(), data: full.data }, false);
-      await store.put("photos", id, { rider: me(), dayId, thumb: th.data, w: full.w, h: full.h, at: Date.now() }, false); ok++;
-    } catch (x) { console.error(x); } }
+    toast(`Enviando ${files.length} ${files.length === 1 ? "foto" : "fotos"}…`); const ok = await uploadPhotos(files, dayId);
     toast(ok === files.length ? "Fotos enviadas" : `${ok} de ${files.length} enviadas`);
   });
 }
@@ -1296,9 +1406,10 @@ function vResumo() {
     ${acertoCard(st)}
     <div class="card"><h3>Pilotos</h3>${riderIds().map(u => { const F = real.find(x => x.u === u).F; return `<div class="between" style="border-top:1px solid var(--line);padding-top:8px"><div><b>${esc(rider(u).nome || "")}</b><div class="muted small">${esc(rider(u).moto || "")}</div></div><div class="r small">${F.km ? `${num(F.km)} km rodados<br>` : ""}${F.real ? `${num(F.real, 1)} km/L real` : ""}<br>custo ${brl(myCost(u))}</div></div>`; }).join("")}</div>
     <div class="card"><h3>Planejado × realizado</h3>
-      <table class="tbl"><thead><tr><th>Dia</th><th class="r">Planejado</th><th class="r">Realizado</th></tr></thead><tbody>${road.map(d => { const n = logs().filter(l => l.date === d.date); return `<tr><td><b>${d.n}</b> ${esc(dayTitle(d))}${n.length ? `<small class="muted"> — ${n.length} anotação${n.length > 1 ? "ões" : ""}</small>` : ""}</td><td class="r">${dayKm(d) ? num(dayKm(d)) + " km" : "—"}</td><td class="r muted">—</td></tr>`; }).join("") || `<tr><td colspan="3" class="muted">Sem dias de estrada.</td></tr>`}</tbody>
+      <table class="tbl"><thead><tr><th>Dia</th><th class="r">Planejado</th><th class="r">Realizado</th></tr></thead><tbody>${road.map(d => { const n = logs().filter(l => l.date === d.date); const R = riderIds().map(u => ({ u, x: dcStats(d.id, u) })).filter(r => r.x);
+        return `<tr><td><b>${d.n}</b> ${esc(dayTitle(d))}${n.length ? `<small class="muted"> — ${n.length} anotação${n.length > 1 ? "ões" : ""}</small>` : ""}</td><td class="r">${dayKm(d) ? num(dayKm(d)) + " km" : "—"}</td><td class="r ${R.length ? "" : "muted"}">${R.length ? R.map(({ u, x }) => `${riderIds().length > 1 ? esc(rname(u)) + ": " : ""}${x.km ? "<b>" + num(x.km) + " km</b>" : ""}${x.s ? " saiu " + hmOf(x.s.at) : ""}${x.c ? " · chegou " + hmOf(x.c.at) : ""}${x.min ? " (" + dur(x.min / 60) + ")" : ""}`).join("<br>") : "—"}</td></tr>`; }).join("") || `<tr><td colspan="3" class="muted">Sem dias de estrada.</td></tr>`}</tbody>
       ${real.some(x => x.F.km) ? `<tfoot><tr><td>Total rodado (hodômetro)</td><td class="r">${num(km)} km</td><td class="r"><b>${num(real.reduce((t, x) => t + (x.F.km || 0), 0))} km</b></td></tr></tfoot>` : ""}</table>
-      <p class="muted small" style="margin:0">O realizado aparece conforme você lança os abastecimentos com hodômetro (em Gastos) e anota no diário. O registro de saída e chegada de cada dia vem na próxima versão.</p></div>
+      <p class="muted small" style="margin:0">O realizado vem do “Saí agora” e “Cheguei” de cada dia (com o hodômetro), dos abastecimentos com hodômetro e do diário.</p></div>
   </div>`;
 }
 function kmBars(ds) {
@@ -1331,7 +1442,7 @@ export function renderTrip(t, sub, extra) {
   if (sub !== "roadbook") { delete document.documentElement.dataset.rb; delete document.documentElement.dataset.rbs; }
   if (!TD().ready && sub !== "roteiro" && sub !== "inicio" && sub !== "mapa" && sub !== "tempo" && sub !== "roadbook" && sub !== "abastecer" && sub !== "pilotando") return `<div class="view"><p class="muted center pad">Carregando a viagem…</p></div>`;
   const V = { inicio: vInicio, roteiro: vRoteiro, mapa: () => vMapa(extra), tempo: vTempo, abastecer: vAbastecer, checklist: () => vChecklist(extra), gastos: vGastos, diario: vDiario, seguranca: vSeguranca,
-    pilotando: vPilotando, hospedagem: vHospedagem, pendencias: vPendencias, revisao: vRevisao, fotos: vFotos, roadbook: vRoadbook, resumo: vResumo, mais: vMais }[sub || "inicio"] || vInicio;
+    pilotando: vPilotando, hospedagem: vHospedagem, pendencias: vPendencias, revisao: vRevisao, fotos: vFotos, roadbook: vRoadbook, perto: vPerto, resumo: vResumo, mais: vMais }[sub || "inicio"] || vInicio;
   const html = V();
   return QNAV_SKIP.has(sub || "inicio") ? html : html.replace(/<\/div>\s*$/, qnav(sub) + "</div>");
 }
@@ -1344,6 +1455,7 @@ export function afterRender(sub) {
   if (sub === "revisao") bindRevisao();
   if (sub === "fotos") bindFotos();
   if (sub === "pilotando") startRide();
+  if (sub === "perto") fillNear();
   if (!sub || sub === "inicio") mountHome();
 }
 // mapa pequeno do dia em foco, só em tela larga
@@ -1399,7 +1511,7 @@ document.addEventListener("click", async e => {
     case "ckToggle": saveCk(ckItems(me()).map(x => x.id === id ? { ...x, done: b.checked } : x)); break;
     case "ckDel": e.preventDefault(); saveCk(ckItems(me()).filter(x => x.id !== id)); break;
     case "newExp": expForm(null); break;
-    case "newFuel": expForm(null); break;
+    case "newFuel": case "fuelQuick": expForm(null, { cat: "combustivel", odo: lastOdo(me()) || undefined, shared: SHARED_DEF.includes("combustivel") }); break;
     case "editExp": { const x = expenses().find(y => y.id === id); if (x) expForm(x); break; }
     case "viewExp": { const x = expenses().find(y => y.id === id); if (x) toast(`${catOf(x.cat)[1]} · ${brl(x.amount)} · lançado por ${rname(x.rider)}`); break; }
     case "csv": exportCSV(false); break;
@@ -1413,6 +1525,11 @@ document.addEventListener("click", async e => {
     case "alert": sendAlert(v); break;
     case "emergForm": emergForm(); break;
     case "rideStop": stopRide(); break;
+    case "dcGo": { const [ev, id] = v.split("|"), d = days().find(x => x.id === id); if (d) dcSheet(ev, d); break; }
+    case "nearRetry": forgetFuel(); fillNear(); break;
+    case "nearLodge": case "nearPin": { const box = $("#nearList"), x = nearCache.get(box?.dataset.day + box?.dataset.kind)?.[+b.dataset.i]; if (!x) break;
+      if (t === "nearLodge") lodgeForm(null, box.dataset.day, { nome: x.name, cidade: x.city, end: x.addr, tel: x.tel, link: /^https?:/.test(x.site) ? x.site : "", nota: "Achada pelo OpenStreetMap. Confirme valor e vaga." });
+      else { const k = box.dataset.kind; pointForm(null, { lat: +x.lat.toFixed(5), lng: +x.lng.toFixed(5) }, { name: x.name, type: k === "dormir" ? "pousada" : k === "comer" ? "comida" : /cachoeira/i.test(x.type) ? "cachoeira" : "mirante", dayId: box.dataset.day }); } break; }
     case "newLodge": lodgeForm(null, v); break;
     case "editLodge": { const l = lodgings().find(x => x.id === id); if (l) lodgeForm(l); break; }
     case "pdToggle": store.put("meta", id, { done: b.checked }).catch(() => {}); break;
