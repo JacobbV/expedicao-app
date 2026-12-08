@@ -162,23 +162,27 @@ function thin(line, n) { if (line.length <= n) return line; const out = [], step
 // A rota é consultada em trechos de até ~120 km (servidor público aguenta melhor) e há um servidor reserva.
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 // Uma consulta por vez (o servidor público recusa rajadas) e, se falhar, tenta de novo com espera crescente.
-let opQueue = Promise.resolve();
+let opQueue = Promise.resolve(), opDownUntil = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Uma consulta por vez (o servidor público recusa rajadas). Espera curta: se todos os servidores falham,
+// as próximas consultas desistem na hora por 90 s, para a tela não ficar presa em "calculando…".
 function overpass(q) {
   const run = async () => {
-    for (let round = 0; round < 3; round++) {
+    if (Date.now() < opDownUntil) throw new Error("overpass");
+    for (let round = 0; round < 2; round++) {
       for (const url of OVERPASS) {
         try {
-          const r = await timeoutFetch(url, 30000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+          const r = await timeoutFetch(url, 12000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
           if (r.ok) return await r.json();
         } catch (e) { /* tenta o próximo */ }
       }
-      await sleep(1500 * (round + 1));
+      if (round === 0) await sleep(1200);
     }
+    opDownUntil = Date.now() + 90000;
     throw new Error("overpass");
   };
   const p = opQueue.then(run, run);
-  opQueue = p.catch(() => {}).then(() => sleep(400));
+  opQueue = p.catch(() => {}).then(() => sleep(300));
   return p;
 }
 function chunks(line, maxKm) {
@@ -213,7 +217,7 @@ export function fuelOnRoute(line) {
     } catch (e) { return null; }
   });
 }
-export const forgetFuel = () => { /* nada guardado quando falha: basta chamar de novo */ };
+export const forgetFuel = () => { opDownUntil = 0; };   // "Tentar de novo" volta a consultar na hora
 // Escolhe as paradas: anda até onde a autonomia segura deixa e para no último posto antes disso
 export function planFuel(cands, total, safe) {
   const out = []; let pos = 0, warn = null;

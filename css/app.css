@@ -597,9 +597,27 @@ details.dnote { white-space: pre-wrap; }
   .rbfoot { break-before: avoid; margin-top: 4mm; }
   .qnav { display: none !important; }
 }
+
+/* ===== 3.3.2: caderno com letra maior, canetas de cores variadas e folha cheia ===== */
+.rbsep { color: var(--dc, #c8102e); margin: 0 .15em; }
+:root[data-rbs="caderno"] .rbday, :root[data-rbs="caderno"] .rbcontacts { font-size: 1.5rem; line-height: 1.45; background-size: 100% 1.45em; }
+:root[data-rbs="caderno"] .rbday h3 { font-size: 2rem; line-height: 1.15; }
+:root[data-rbs="caderno"] .rbkm { font-size: 2.1rem; }
+:root[data-rbs="caderno"] .rbday header > div b { font-size: 1.6rem; }
+:root[data-rbs="caderno"] .rbpath b { font-size: 1.25em; }
+:root[data-rbs="caderno"] .rbpath small { font-size: .9em; }
+:root[data-rbs="caderno"] .rblabel { font: 800 .8rem var(--f-body); letter-spacing: .12em; text-transform: uppercase; }
+/* canetas: azul, grafite, verde e vinho, alternando; cada caixa com tamanho e inclinação um pouco diferentes */
+:root[data-rbs="caderno"] .rbbox:nth-of-type(4n+1) > div:last-child { color: #1a3a8f; }
+:root[data-rbs="caderno"] .rbbox:nth-of-type(4n+2) > div:last-child { color: #26282b; font-size: 1.08em; }
+:root[data-rbs="caderno"] .rbbox:nth-of-type(4n+3) > div:last-child { color: #0d5a3f; font-size: .96em; }
+:root[data-rbs="caderno"] .rbbox:nth-of-type(4n) > div:last-child { color: #7a1d2c; font-size: 1.04em; }
+:root[data-rbs="caderno"] .rbbox:nth-of-type(odd) { transform: rotate(-.25deg); }
+:root[data-rbs="caderno"] .rbbox:nth-of-type(even) { transform: rotate(.2deg); }
+:root[data-rbs="caderno"] .rbbox b { color: inherit; }
 @media print {
-  :root[data-rbs="caderno"] .rbday, :root[data-rbs="caderno"] .rbcontacts { min-height: 250mm; }
-  :root[data-rbs="caderno"] .rbcover + .rbday { min-height: 205mm; }
-  :root[data-rb="10x15"][data-rbs="caderno"] .rbday, :root[data-rb="10x15"][data-rbs="caderno"] .rbcontacts { min-height: 128mm; }
-  :root[data-rbs="caderno"] .rbcontacts { min-height: 0; }
+  .rbday, .rbcontacts { margin-bottom: 0; }
+  .rbview, .rbview .rb { overflow: visible; }
+  :root[data-rbs="caderno"] .rbbox { transform: none; }
 }
+.rbday, .rbcontacts { align-content: start; }
