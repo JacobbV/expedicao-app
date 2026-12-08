@@ -415,6 +415,7 @@ const CREDITS = [
   ["Firebase", "https://firebase.google.com", "login e sincronização (Google)", ""],
   ["GitHub Pages", "https://pages.github.com", "hospedagem do app", ""],
   ["Overpass", "https://fonts.google.com/specimen/Overpass", "fonte principal e da logo, inspirada nas placas de rodovia (Delve Withrington)", "SIL OFL 1.1"],
+  ["Caveat", "https://fonts.google.com/specimen/Caveat", "letra de caneta do roadbook estilo caderno (Impallari Type)", "SIL OFL 1.1"],
   ["Overpass Mono", "https://fonts.google.com/specimen/Overpass+Mono", "números", "SIL OFL 1.1"],
   ["Fraunces", "https://fonts.google.com/specimen/Fraunces", "títulos do estilo Trilha (Undercase Type)", "SIL OFL 1.1"],
   ["Google Fonts", "https://fonts.google.com", "entrega das fontes", ""],
@@ -422,7 +423,7 @@ const CREDITS = [
   ["OpenTopoMap", "https://opentopomap.org", "estilo Relevo do mapa", "CC BY-SA 3.0"],
   ["Leaflet", "https://leafletjs.com", "mapa interativo", "BSD-2-Clause"],
   ["OSRM", "https://project-osrm.org", "rota pela estrada e km de cada dia (servidor público de demonstração)", "BSD-2-Clause · dados ODbL"],
-  ["Overpass API", "https://overpass-api.de", "postos de combustível perto da estrada (reserva: overpass.kumi.systems)", "dados ODbL"],
+  ["Overpass API", "https://overpass-api.de", "postos de combustível perto da estrada (reservas: overpass.kumi.systems e overpass.private.coffee)", "dados ODbL"],
   ["Nominatim", "https://nominatim.org", "nome da cidade pela sua posição e pontos que não são cidade (cachoeira, mirante)", "dados ODbL"],
   ["Open-Meteo", "https://open-meteo.com", "previsão do tempo, clima típico e busca de cidades", "CC BY 4.0"],
   ["GeoNames", "https://www.geonames.org", "base das cidades usada pelo Open-Meteo", "CC BY 4.0"],
@@ -534,6 +535,7 @@ function openUserMenu() {
 $("#avatarBtn").addEventListener("click", openUserMenu);
 /* ---------- novidades (sino) ---------- */
 const NEWS = [
+  ["3.3.1", "08/12/2026", ["Atalhos no pé de cada tela para pular direto para as outras (Tempo, Abastecimento, Diário…), e “voltar” sempre cai no Início", "Roadbook estilo caderno (papel amarelado, letra de caneta azul) ou limpo; um dia por folha, caminho em duas colunas, horas e km em negrito, texto justificado", "Capa do roadbook sem folha vazia; placa com a seta da marca; separadores com traço e seta", "Início no computador mostra o mapa do dia ao lado", "Abastecimento: consulta de postos em fila, com novas tentativas e um terceiro servidor reserva", "Planejado × realizado em tabela"]],
   ["3.3.0", "21/11/2026", ["Pernoite no dia com a hospedagem escolhida: endereço, valor, check-in, garagem, café, Navegar até lá e WhatsApp", "Uma hospedagem vale para várias noites seguidas (ex.: 4 noites na mesma pousada)", "Hospedagem: total reservado ou pago e noites resolvidas", "Resumo com km por dia e acerto de contas (quem pagou, a parte de cada um e quem paga a quem); o acerto vai junto ao compartilhar", "Roadbook com os pontos marcados no mapa de cada dia e uma página de contatos (hospedagens e fichas de emergência)", "📴 Preparar para ficar sem sinal: guarda rotas, postos, tempo e o app no aparelho", "Partes do mapa já vistas ficam guardadas para abrir sem sinal"]],
   ["3.2.0", "21/11/2026", ["📍 Marcar no mapa os lugares que a busca não acha (comunidade, pousada, porto do barco) e a rota passa por eles", "Link longo do Google Maps: o app copia as paradas para o caminho, com a posição exata de cada uma", "Coordenadas do Google Maps (ex.: -12.5623, -41.3886) valem como ponto do caminho", "Lugar achado longe demais (outra cidade com o mesmo nome) fica de fora com aviso, em vez de levar a rota para outro estado", "Conferir os pontos do dia no mapa, pelo menu ⋯ do dia", "Janelas com sombra, centralizadas no computador e sempre por cima do mapa", "Passeio curto não consulta posto: um tanque dá"]],
   ["3.1.0", "21/11/2026", ["Novo tipo de dia: Estrada + passeio (chega e passeia na mesma tarde)", "Passeio com saída, caminho, km de moto, link do Google Maps, trilha e terra, e cor por circuito", "Caminho aceita “·” como separador e pontos que não são cidade (cachoeira, mirante, povoado)", "Aviso quando um lugar do caminho não é achado no mapa", "Roteiro em lista ou detalhado", "Postos: busca por trechos, servidor reserva e aviso claro quando a busca falha", "🔒 Meus gastos: preparação privada, opção de exibir para o grupo e importação da planilha da Expedição Chapada"]],
