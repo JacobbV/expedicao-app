@@ -533,3 +533,16 @@ details.dnote { white-space: pre-wrap; }
 :root[data-tema="escuro"] .missbox { background: #3a2a10; border-color: #8a6420; color: #ffd99a; }
 .missbox .btn { background: #fff; }
 :root[data-tema="escuro"] .missbox .btn { background: var(--surface); }
+
+/* ---------- 3.3: hospedagem no dia, resumo, sem sinal ---------- */
+.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tbl th, .tbl td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.tbl th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.tbl .r { text-align: right; white-space: nowrap; }
+.tbl .neg { color: #c8102e; font-weight: 700; }
+.tbl .pos { color: #0b6b3a; font-weight: 700; }
+.kmbar { grid-template-columns: 150px 1fr auto; }
+.offcard { border-left: 4px solid var(--brand); }
+.offlist li small { display: block; }
+.rbcontacts { break-before: page; }
+@media print { .rbcontacts { break-before: page; } }
