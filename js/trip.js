@@ -3,7 +3,7 @@
 import { store, getState, newId } from "./store.js";
 import { $, esc, pad, todayISO, parseISO, diffDays, addDays, WD, WDL, fmtD, fmtDW, num, brl, parseNum, hhmm, dur, toH, nowHM, low,
   toast, openSheet, closeSheet, armed, ls, downloadFile, isMobile, ico } from "./util.js";
-import { geocode, roadRoute, fuelOnRoute, planFuel, distKm, along, lineKm, getPos, POS_ERR, placeName, coordOf, parseGmapsLink } from "./geo.js";
+import { geocode, roadRoute, fuelOnRoute, forgetFuel, planFuel, distKm, along, lineKm, getPos, POS_ERR, placeName, coordOf, parseGmapsLink } from "./geo.js";
 import { wxInfo, wxPlan, wxDay, wxDayCached, wxTypical, wxTypicalCached, windFrom } from "./weather.js";
 import { ensureLeaflet, MapView } from "./map.js";
 
@@ -38,6 +38,8 @@ const secName = k => (SECTIONS.find(s => s[0] === k) || [, ""])[1];
 const link = (k, extra = "") => `#viagem/${trip.id}${k === "inicio" ? "" : "/" + k}${extra ? "/" + extra : ""}`;
 const back = (to = "inicio", label) => `<a href="${link(to)}" data-rp="1" class="small" style="text-decoration:none">← ${label || secName(to)}</a>`;
 // negrito automático em horas, km e valores dentro de um texto já escapado
+// quebra um texto longo em frases separadas por uma barra em negrito
+const sentences = t => String(t).split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])/).map(x => hl(x.trim())).filter(Boolean).join(` <b class="rbsep">|</b> `);
 const hl = t => esc(t).replace(/(\b\d{1,2}h(?:\d{2})?\b|~?\d[\d.,]*\s?km\b|R\$\s?[\d.,]+\d)/g, "<b>$1</b>");
 // atalhos para as outras telas da viagem (a tela aberta não aparece)
 const QNAV_SKIP = new Set(["inicio", "roteiro", "mapa", "pilotando", "mais", "pilotos"]);
@@ -306,7 +308,7 @@ function signHTML() {
   const ds = days(), ph = phase(), i = todayIdx(), d = trip.inicio && trip.fim ? diffDays(trip.inicio, trip.fim) + 1 : null;
   const n = trip.inicio ? diffDays(todayISO(), trip.inicio) : null;
   const big = ph === "antes" ? `Faltam <b>${num(n)}</b> ${n === 1 ? "dia" : "dias"}` : ph === "durante" ? `Dia <b>${i + 1}</b>${ds.length ? ` de ${ds.length}` : d ? ` de ${d}` : ""}` : ph === "depois" ? "Expedição concluída" : "Sem data";
-  const kmT = ds.filter(isRoad).reduce((s, x) => s + (dayKm(x) || 0), 0);
+  const kmT = ds.reduce((s, x) => s + (dayKm(x) || 0), 0);
   return `<div class="sign">
     <div class="label" style="color:inherit;opacity:.8">${esc(trip.name)}${d ? ` — ${d} ${d === 1 ? "dia" : "dias"}` : ""}${kmT ? ` — ~${num(kmT)} km` : ""}</div>
     <div class="big">${big}</div>
@@ -1232,22 +1234,26 @@ function vRoadbook() {
         <div class="rbbox"><div class="rblabel">Tempo</div><div data-wx="${d.id}">—</div></div>
         ${rbPoints(d)}
         <div class="rbbox"><div class="rblabel">Pernoite</div><div>${lg ? `<b>${esc(lg.nome)}</b>${[lg.end || lg.cidade, lg.tel, nightOf(lg, d)].filter(Boolean).map(x => " — " + esc(x)).join("")}${lodgeExtras(lg) ? " — " + lodgeExtras(lg) : ""}` : esc(d.pernoite || "—")}</div></div>
-        ${d.nota ? `<div class="rbbox rbnote"><div class="rblabel">Notas</div><div>${hl(d.nota)}</div></div>` : ""}
+        ${d.nota ? `<div class="rbbox rbnote"><div class="rblabel">Notas</div><div>${sentences(d.nota)}</div></div>` : ""}
       </section>`; }).join("")}
       ${rbContacts()}
       <div class="rbfoot">Emergência: 190 Polícia — 191 PRF — 192 SAMU — 193 Bombeiros — Feito no Expedição</div>
     </div>
   </div>`;
 }
-// cada dia tem que caber numa folha: encolhe o que passar do tamanho da página (só na hora de imprimir)
+// cada dia ocupa uma folha inteira: encolhe o que passar do tamanho da página e aumenta a letra do que sobrar
 function fitRb(on) {
   const fmt = ls.get("rbFmt", "a4"), mm = v => v * 96 / 25.4;
-  const W = fmt === "10x15" ? mm(90) : mm(190), H = fmt === "10x15" ? mm(140) : mm(277) - 4;
+  const W = fmt === "10x15" ? mm(90) : mm(190), H = (fmt === "10x15" ? mm(140) : mm(277)) - 8;
   document.querySelectorAll(".rb > section").forEach(el => {
-    el.style.zoom = ""; el.style.width = ""; if (!on) return;
-    el.style.width = W + "px";
-    const prev = el.previousElementSibling, used = prev?.classList.contains("rbcover") ? prev.offsetHeight + mm(6) : 0;
-    const h = el.offsetHeight; el.style.zoom = h > H - used ? Math.max(.45, (H - used) / h).toFixed(3) : "";
+    el.style.zoom = ""; el.style.width = ""; el.style.minHeight = ""; if (!on) return;
+    const prev = el.previousElementSibling, hav = H - (prev?.classList.contains("rbcover") && fmt !== "10x15" ? prev.getBoundingClientRect().height + mm(6) : 0);
+    const cap = el.classList.contains("rbcontacts") ? 1 : fmt === "10x15" ? 1.15 : 1.3;
+    let z = 1;
+    const measure = () => { el.style.zoom = z; el.style.width = (W / z) + "px"; el.style.minHeight = ""; return el.getBoundingClientRect().height; };
+    for (let i = 0; i < 4; i++) { const h = measure(); z = Math.min(cap, Math.max(.4, z * hav / h)); }
+    let h = measure(); for (let k = 0; k < 12 && h > hav; k++) { z *= .96; h = measure(); }
+    if (!el.classList.contains("rbcontacts")) el.style.minHeight = (hav / z) + "px";
     el.style.width = "";
   });
 }
@@ -1382,7 +1388,7 @@ document.addEventListener("click", async e => {
     case "routeCfg": routeCfg(); break;
     case "rtView": ls.set("rtView", v); redraw(); break;
     case "openDay": ls.set("rtView", "cards"); redraw(); setTimeout(() => document.getElementById("d-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); break;
-    case "fuelRetry": b.disabled = true; b.textContent = "buscando…"; fillFuel(); break;
+    case "fuelRetry": forgetFuel(); b.disabled = true; b.textContent = "buscando…"; fillFuel(); break;
     case "mapStyle": ls.set("mapStyle", v); mapView?.setStyle(v); b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); break;
     case "mapDay": mapDay = v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); updateMap(); break;
     case "mapAdd": pointForm(null, null); break;

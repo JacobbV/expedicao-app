@@ -4,7 +4,7 @@
 
 > Nome provisório. Evolução do app [Expedição Chapada](https://github.com/JacobbV/expedicao-chapada), que continua separado, só para a viagem do Jacó e do Kaique.
 
-**Status:** em construção · **Versão atual:** 3.3.1 ([histórico](#histórico-de-versões))
+**Status:** em construção · **Versão atual:** 3.3.2 ([histórico](#histórico-de-versões))
 
 ## O que o app vai ter
 
@@ -45,6 +45,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **3.3.2** | 08/12/2026 | **Ajustes do roadbook e dos postos:** caderno com folha cheia, letra maior e canetas de cores variadas, títulos em caixa alta · capa e dia 1 na mesma página · notas separadas por frase · consulta de postos com espera curta e “Tentar de novo” imediato (a fila da 3.3.1 podia prender em “calculando…”) · mesmo total de km na placa e na capa |
 | **3.3.1** | 08/12/2026 | **Atalhos e roadbook:** fileira de atalhos no pé de cada tela e “voltar” direto ao Início · **roadbook estilo caderno** (ou limpo), um dia por folha, caminho em duas colunas, texto justificado e horas/km em negrito, capa sem folha vazia · placa com a seta da marca · Início com mapa do dia no computador · postos consultados em fila, com novas tentativas e servidor reserva · planejado × realizado em tabela |
 | **3.3.0** | 21/11/2026 | **Fechar a Chapada:** pernoite do dia mostra a hospedagem (endereço, valor, check-in, garagem, café, Navegar até lá, WhatsApp); hospedagem com **noites seguidas**; tela de Hospedagem com total e noites resolvidas; **Resumo** com km por dia e **acerto de contas** (pagou / parte / saldo / quem paga a quem), também no texto compartilhado; **Roadbook** com pontos marcados do dia e página de **contatos** (hospedagens e fichas de emergência); **📴 Preparar para ficar sem sinal** (rotas, postos, tempo, app e mapa no aparelho); service worker guarda até ~3.000 pedaços de mapa já vistos (sem baixar áreas inteiras, conforme a política de uso do OpenStreetMap) |
 | **3.2.0** | 21/11/2026 | **📍 Marcar no mapa** os lugares do caminho que a busca não acha (fica em `days[].pins`); **link longo do Google Maps** vira as paradas do caminho, com a posição exata; coordenadas aceitas no caminho; conferência de distância (lugar achado longe demais fica de fora, com aviso) e busca de pontos só em volta do ponto anterior; “Conferir os pontos no mapa” no menu do dia; janelas com sombra, centralizadas no computador e por cima do mapa; passeio curto não consulta posto |
