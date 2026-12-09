@@ -4,7 +4,7 @@
 
 > Nome provisório. Evolução do app [Expedição Chapada](https://github.com/JacobbV/expedicao-chapada), que continua separado, só para a viagem do Jacó e do Kaique.
 
-**Status:** em construção · **Versão atual:** 3.4.3 ([histórico](#histórico-de-versões))
+**Status:** em construção · **Versão atual:** 3.4.4 ([histórico](#histórico-de-versões))
 
 ## O que o app vai ter
 
@@ -45,6 +45,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **3.4.4** | 08/12/2026 | **Puxar para atualizar** (no topo da tela, fora de mapa, janelas e Modo pilotando) · botão de imprimir do roadbook com espaço dos botões de formato e estilo |
 | **3.4.3** | 08/12/2026 | **Perto do pernoite mais resistente:** até 3 tentativas automáticas com aviso na tela · 4º servidor reserva (overpass.openstreetmap.fr) · se o mapa não responder, mostra a última lista guardada com a data · botão de imprimir do roadbook só com ícone no celular (a 3.4.2 foi a correção dos botões de dia e tipo) |
 | **3.4.1** | 08/12/2026 | **Postos e perto do pernoite mais leves:** consultas ao Overpass em trechos menores (70 km, 28 pontos), espera de 22 s por servidor e trava de 40 s (a espera curta da 3.3.2 derrubava consultas que o servidor ainda ia responder) · Perto do pernoite: corrigidos os botões Comer/Passear e dias (o endereço perdia a segunda parte), distância do centro da cidade, Ligar em vez de WhatsApp para telefone fixo, resposta atrasada de outro raio ignorada · botão Imprimir / PDF menor |
 | **3.4.0** | 08/12/2026 | **Durante a viagem e perto do pernoite:** seção “Perto do pernoite” (pousadas, comida e passeios do OpenStreetMap via Overpass, raio de 2 a 20 km, usar como hospedagem ou marcar no mapa) · “Saí agora” e “Cheguei” por dia com hodômetro e planejado × realizado no Resumo · abastecimento rápido e cartão de abastecimentos reais por moto · diário com fotos e rastro do GPS tracejado no mapa · avisos ao grupo de saída, chegada e parada |
