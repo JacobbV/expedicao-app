@@ -535,6 +535,7 @@ function openUserMenu() {
 $("#avatarBtn").addEventListener("click", openUserMenu);
 /* ---------- novidades (sino) ---------- */
 const NEWS = [
+  ["3.4.4", "08/12/2026", ["Puxar a tela para baixo no topo atualiza o app", "Roadbook: o botão de imprimir não encosta mais nos botões de formato e estilo"]],
   ["3.4.3", "08/12/2026", ["Perto do pernoite: tenta até 3 vezes sozinho quando o servidor do mapa não responde, tem mais um servidor reserva e mostra a última lista guardada se continuar sem resposta", "Roadbook: no celular o botão de imprimir vira só o ícone"]],
   ["3.4.1", "08/12/2026", ["Postos e “Perto do pernoite”: consultas menores e mais espera por servidor, para funcionar em internet lenta ou com o servidor do mapa ocupado", "Perto do pernoite: Comer e Passear e os outros dias agora abrem; distância “do centro” da cidade de chegada; WhatsApp só em celular (fixo mostra Ligar); resposta atrasada de outro raio não sobrescreve a nova", "Roadbook: botão Imprimir / PDF menor no celular; “calculando…” enquanto os postos carregam"]],
   ["3.4.0", "08/12/2026", ["Perto do pernoite: pousadas, comida e passeios cadastrados no OpenStreetMap, com raio de 2 a 20 km; usar como hospedagem ou marcar no mapa", "Saí agora / Cheguei em cada dia, com hodômetro: o Resumo mostra planejado × realizado por piloto", "Abasteci: lançamento rápido pelo Modo pilotando e cartão de abastecimentos reais por moto (consumo real, km desde o último tanque cheio)", "Diário com fotos nas anotações e rastro do GPS gravado no Modo pilotando, tracejado no Mapa", "Avisos ao grupo: estou saindo, cheguei ao destino e parei aqui; o último aviso aparece no Início"]],
@@ -659,3 +660,17 @@ onChange(() => { const a = document.activeElement; if (a && a.closest("form") &&
 applyLook();
 parseHash();
 setRedraw(() => { lastKey = ""; render(); });
+
+/* Puxar para baixo no topo da tela recarrega o app (o iPhone não faz isso sozinho no app instalado).
+   Não vale sobre mapa, janelas, formulários nem no Modo pilotando. */
+(() => {
+  let y0 = null, dy = 0, bar = null;
+  const ok = t => !t.closest(".leaflet-container, .sheet, .ride, textarea, input, select, .layer") && !document.body.classList.contains("riding");
+  const hide = () => { bar?.classList.remove("on"); };
+  addEventListener("touchstart", e => { y0 = e.touches.length === 1 && scrollY <= 0 && ok(e.target) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  addEventListener("touchmove", e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (scrollY > 0) { y0 = null; hide(); return; }
+    if (dy > 20) { if (!bar) { bar = document.createElement("div"); bar.className = "ptr"; document.body.appendChild(bar); } bar.textContent = dy > 90 ? "Solte para atualizar" : "Puxe para atualizar"; bar.classList.add("on"); } else hide(); }, { passive: true });
+  addEventListener("touchend", async () => { const go = y0 != null && dy > 90; y0 = null; hide(); if (!go) return;
+    try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
+    location.reload(); });
+})();

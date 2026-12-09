@@ -1333,7 +1333,7 @@ function vRoadbook() {
   ps.textContent = fmt === "10x15" ? "@media print { @page { size: 100mm 150mm; margin: 5mm; } }" : "@media print { @page { size: A4; margin: 10mm; } }";
   const seg = (key, cur, opts) => `<div class="seg sm" style="max-width:320px">${opts.map(([k, l]) => `<button type="button" data-t="${key}" data-v="${k}" aria-pressed="${cur === k}">${l}</button>`).join("")}</div>`;
   return `<div class="view rbview">
-    <div class="noprint">${back()}<div class="between"><h2>Roadbook</h2><button class="btn primary sm printbtn" data-t="print" aria-label="Imprimir ou salvar PDF">${ico("imprimir")}<span class="plab"> Imprimir / PDF</span></button></div>
+    <div class="noprint">${back()}<div class="between rbhead"><h2>Roadbook</h2><button class="btn primary sm printbtn" data-t="print" aria-label="Imprimir ou salvar PDF">${ico("imprimir")}<span class="plab"> Imprimir / PDF</span></button></div>
       <div class="rbopts">${seg("rbFmt", fmt, [["a4", "Folha A4"], ["10x15", "Cartão 10×15"]])}${seg("rbSty", sty, [["caderno", "Caderno"], ["limpo", "Limpo"]])}</div>
       <p class="muted small" style="margin:0">Cada dia cabe em uma folha. No celular, escolha “Salvar como PDF” na hora de imprimir. O 10×15 cabe no bolso do tanque ou no porta-mapa.</p></div>
     <div class="rb">
