@@ -535,6 +535,7 @@ function openUserMenu() {
 $("#avatarBtn").addEventListener("click", openUserMenu);
 /* ---------- novidades (sino) ---------- */
 const NEWS = [
+  ["3.4.5", "08/12/2026", ["Puxar para atualizar: o aviso some sozinho se o toque for interrompido, em vez de ficar na tela"]],
   ["3.4.4", "08/12/2026", ["Puxar a tela para baixo no topo atualiza o app", "Roadbook: o botão de imprimir não encosta mais nos botões de formato e estilo"]],
   ["3.4.3", "08/12/2026", ["Perto do pernoite: tenta até 3 vezes sozinho quando o servidor do mapa não responde, tem mais um servidor reserva e mostra a última lista guardada se continuar sem resposta", "Roadbook: no celular o botão de imprimir vira só o ícone"]],
   ["3.4.1", "08/12/2026", ["Postos e “Perto do pernoite”: consultas menores e mais espera por servidor, para funcionar em internet lenta ou com o servidor do mapa ocupado", "Perto do pernoite: Comer e Passear e os outros dias agora abrem; distância “do centro” da cidade de chegada; WhatsApp só em celular (fixo mostra Ligar); resposta atrasada de outro raio não sobrescreve a nova", "Roadbook: botão Imprimir / PDF menor no celular; “calculando…” enquanto os postos carregam"]],
@@ -667,10 +668,12 @@ setRedraw(() => { lastKey = ""; render(); });
   let y0 = null, dy = 0, bar = null;
   const ok = t => !t.closest(".leaflet-container, .sheet, .ride, textarea, input, select, .layer") && !document.body.classList.contains("riding");
   const hide = () => { bar?.classList.remove("on"); };
+  let safety = 0; const reset = () => { y0 = null; dy = 0; clearTimeout(safety); hide(); };
+  addEventListener("touchcancel", reset, { passive: true });
   addEventListener("touchstart", e => { y0 = e.touches.length === 1 && scrollY <= 0 && ok(e.target) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
   addEventListener("touchmove", e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (scrollY > 0) { y0 = null; hide(); return; }
-    if (dy > 20) { if (!bar) { bar = document.createElement("div"); bar.className = "ptr"; document.body.appendChild(bar); } bar.textContent = dy > 90 ? "Solte para atualizar" : "Puxe para atualizar"; bar.classList.add("on"); } else hide(); }, { passive: true });
-  addEventListener("touchend", async () => { const go = y0 != null && dy > 90; y0 = null; hide(); if (!go) return;
+    if (dy > 20) { if (!bar) { bar = document.createElement("div"); bar.className = "ptr"; document.body.appendChild(bar); } bar.textContent = dy > 90 ? "Solte para atualizar" : "Puxe para atualizar"; bar.classList.add("on"); clearTimeout(safety); safety = setTimeout(reset, 6000); } else hide(); }, { passive: true });
+  addEventListener("touchend", async () => { const go = y0 != null && dy > 90; reset(); if (!go) return;
     try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch (e) {}
     location.reload(); });
 })();
