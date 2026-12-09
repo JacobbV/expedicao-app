@@ -1444,7 +1444,7 @@ export function renderTrip(t, sub, extra) {
   if (sub !== "roadbook") { delete document.documentElement.dataset.rb; delete document.documentElement.dataset.rbs; }
   if (!TD().ready && sub !== "roteiro" && sub !== "inicio" && sub !== "mapa" && sub !== "tempo" && sub !== "roadbook" && sub !== "abastecer" && sub !== "pilotando") return `<div class="view"><p class="muted center pad">Carregando a viagem…</p></div>`;
   const V = { inicio: vInicio, roteiro: vRoteiro, mapa: () => vMapa(extra), tempo: vTempo, abastecer: vAbastecer, checklist: () => vChecklist(extra), gastos: vGastos, diario: vDiario, seguranca: vSeguranca,
-    pilotando: vPilotando, hospedagem: vHospedagem, pendencias: vPendencias, revisao: vRevisao, fotos: vFotos, roadbook: vRoadbook, perto: vPerto, resumo: vResumo, mais: vMais }[sub || "inicio"] || vInicio;
+    pilotando: vPilotando, hospedagem: vHospedagem, pendencias: vPendencias, revisao: vRevisao, fotos: vFotos, roadbook: vRoadbook, perto: () => vPerto(extra), resumo: vResumo, mais: vMais }[sub || "inicio"] || vInicio;
   const html = V();
   return QNAV_SKIP.has(sub || "inicio") ? html : html.replace(/<\/div>\s*$/, qnav(sub) + "</div>");
 }
