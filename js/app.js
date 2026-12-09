@@ -423,7 +423,7 @@ const CREDITS = [
   ["OpenTopoMap", "https://opentopomap.org", "estilo Relevo do mapa", "CC BY-SA 3.0"],
   ["Leaflet", "https://leafletjs.com", "mapa interativo", "BSD-2-Clause"],
   ["OSRM", "https://project-osrm.org", "rota pela estrada e km de cada dia (servidor público de demonstração)", "BSD-2-Clause · dados ODbL"],
-  ["Overpass API", "https://overpass-api.de", "postos de combustível perto da estrada (reservas: overpass.kumi.systems e overpass.private.coffee)", "dados ODbL"],
+  ["Overpass API", "https://overpass-api.de", "postos de combustível perto da estrada e lugares perto do pernoite (reservas: overpass.kumi.systems, overpass.private.coffee e overpass.openstreetmap.fr)", "dados ODbL"],
   ["Nominatim", "https://nominatim.org", "nome da cidade pela sua posição e pontos que não são cidade (cachoeira, mirante)", "dados ODbL"],
   ["Open-Meteo", "https://open-meteo.com", "previsão do tempo, clima típico e busca de cidades", "CC BY 4.0"],
   ["GeoNames", "https://www.geonames.org", "base das cidades usada pelo Open-Meteo", "CC BY 4.0"],
@@ -535,6 +535,7 @@ function openUserMenu() {
 $("#avatarBtn").addEventListener("click", openUserMenu);
 /* ---------- novidades (sino) ---------- */
 const NEWS = [
+  ["3.4.3", "08/12/2026", ["Perto do pernoite: tenta até 3 vezes sozinho quando o servidor do mapa não responde, tem mais um servidor reserva e mostra a última lista guardada se continuar sem resposta", "Roadbook: no celular o botão de imprimir vira só o ícone"]],
   ["3.4.1", "08/12/2026", ["Postos e “Perto do pernoite”: consultas menores e mais espera por servidor, para funcionar em internet lenta ou com o servidor do mapa ocupado", "Perto do pernoite: Comer e Passear e os outros dias agora abrem; distância “do centro” da cidade de chegada; WhatsApp só em celular (fixo mostra Ligar); resposta atrasada de outro raio não sobrescreve a nova", "Roadbook: botão Imprimir / PDF menor no celular; “calculando…” enquanto os postos carregam"]],
   ["3.4.0", "08/12/2026", ["Perto do pernoite: pousadas, comida e passeios cadastrados no OpenStreetMap, com raio de 2 a 20 km; usar como hospedagem ou marcar no mapa", "Saí agora / Cheguei em cada dia, com hodômetro: o Resumo mostra planejado × realizado por piloto", "Abasteci: lançamento rápido pelo Modo pilotando e cartão de abastecimentos reais por moto (consumo real, km desde o último tanque cheio)", "Diário com fotos nas anotações e rastro do GPS gravado no Modo pilotando, tracejado no Mapa", "Avisos ao grupo: estou saindo, cheguei ao destino e parei aqui; o último aviso aparece no Início"]],
   ["3.3.2", "08/12/2026", ["Roadbook caderno: cada dia enche a folha inteira, com letra maior e canetas de cores diferentes; títulos em caixa alta", "Capa e dia 1 na mesma página; bordas sem corte na impressão", "Notas separadas por frase, com barra em negrito", "Abastecimento: espera curta pelos servidores de postos e “Tentar de novo” na hora, sem ficar preso em “calculando…”", "Placa e capa do roadbook com o mesmo total de km"]],

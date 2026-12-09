@@ -4,7 +4,7 @@
 
 > Nome provisório. Evolução do app [Expedição Chapada](https://github.com/JacobbV/expedicao-chapada), que continua separado, só para a viagem do Jacó e do Kaique.
 
-**Status:** em construção · **Versão atual:** 3.4.1 ([histórico](#histórico-de-versões))
+**Status:** em construção · **Versão atual:** 3.4.3 ([histórico](#histórico-de-versões))
 
 ## O que o app vai ter
 
@@ -45,6 +45,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **3.4.3** | 08/12/2026 | **Perto do pernoite mais resistente:** até 3 tentativas automáticas com aviso na tela · 4º servidor reserva (overpass.openstreetmap.fr) · se o mapa não responder, mostra a última lista guardada com a data · botão de imprimir do roadbook só com ícone no celular (a 3.4.2 foi a correção dos botões de dia e tipo) |
 | **3.4.1** | 08/12/2026 | **Postos e perto do pernoite mais leves:** consultas ao Overpass em trechos menores (70 km, 28 pontos), espera de 22 s por servidor e trava de 40 s (a espera curta da 3.3.2 derrubava consultas que o servidor ainda ia responder) · Perto do pernoite: corrigidos os botões Comer/Passear e dias (o endereço perdia a segunda parte), distância do centro da cidade, Ligar em vez de WhatsApp para telefone fixo, resposta atrasada de outro raio ignorada · botão Imprimir / PDF menor |
 | **3.4.0** | 08/12/2026 | **Durante a viagem e perto do pernoite:** seção “Perto do pernoite” (pousadas, comida e passeios do OpenStreetMap via Overpass, raio de 2 a 20 km, usar como hospedagem ou marcar no mapa) · “Saí agora” e “Cheguei” por dia com hodômetro e planejado × realizado no Resumo · abastecimento rápido e cartão de abastecimentos reais por moto · diário com fotos e rastro do GPS tracejado no mapa · avisos ao grupo de saída, chegada e parada |
 | **3.3.2** | 08/12/2026 | **Ajustes do roadbook e dos postos:** caderno com folha cheia, letra maior e canetas de cores variadas, títulos em caixa alta · capa e dia 1 na mesma página · notas separadas por frase · consulta de postos com espera curta e “Tentar de novo” imediato (a fila da 3.3.1 podia prender em “calculando…”) · mesmo total de km na placa e na capa |
@@ -77,7 +78,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 | [OpenTopoMap](https://opentopomap.org) | estilo Relevo do mapa | CC BY-SA 3.0 |
 | [Leaflet](https://leafletjs.com) | mapa interativo (via unpkg) | BSD-2-Clause |
 | [OSRM](https://project-osrm.org) | rota pela estrada e km de cada dia (servidor público de demonstração) | BSD-2-Clause · dados ODbL |
-| [Overpass API](https://overpass-api.de) e [overpass.kumi.systems](https://overpass.kumi.systems) e [overpass.private.coffee](https://overpass.private.coffee) (reservas) | postos de combustível perto da estrada | dados ODbL |
+| [Overpass API](https://overpass-api.de) e [overpass.kumi.systems](https://overpass.kumi.systems) , [overpass.private.coffee](https://overpass.private.coffee) e [overpass.openstreetmap.fr](https://overpass.openstreetmap.fr) (reservas) | postos de combustível perto da estrada | dados ODbL |
 | [Nominatim](https://nominatim.org) | nome da cidade pela posição e pontos que não são cidade (cachoeira, mirante) | dados ODbL |
 | [Open-Meteo](https://open-meteo.com) | previsão, clima típico e busca de cidades | CC BY 4.0 · grátis só para uso não comercial |
 | [GeoNames](https://www.geonames.org) | base das cidades usada pelo Open-Meteo | CC BY 4.0 |
