@@ -169,16 +169,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function overpass(q) {
   const run = async () => {
     if (Date.now() < opDownUntil) throw new Error("overpass");
-    for (let round = 0; round < 2; round++) {
+    for (let round = 0; round < 1; round++) {
       for (const url of OVERPASS) {
         try {
-          const r = await timeoutFetch(url, 12000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+          const r = await timeoutFetch(url, 22000, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
           if (r.ok) return await r.json();
         } catch (e) { /* tenta o próximo */ }
       }
       if (round === 0) await sleep(1200);
     }
-    opDownUntil = Date.now() + 90000;
+    opDownUntil = Date.now() + 40000;
     throw new Error("overpass");
   };
   const p = opQueue.then(run, run);
@@ -200,8 +200,8 @@ export function fuelOnRoute(line) {
   return once(key, async () => {
     try {
       const all = [];
-      for (const part of chunks(line, 120)) {
-        const pts = thin(part, 40).map(p => p.join(",")).join(",");
+      for (const part of chunks(line, 70)) {
+        const pts = thin(part, 28).map(p => p.join(",")).join(",");
         const j = await overpass(`[out:json][timeout:25];(node(around:2000,${pts})[amenity=fuel];way(around:2000,${pts})[amenity=fuel];);out center tags;`);
         all.push(...(j.elements || []));
       }

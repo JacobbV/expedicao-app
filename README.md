@@ -4,7 +4,7 @@
 
 > Nome provisório. Evolução do app [Expedição Chapada](https://github.com/JacobbV/expedicao-chapada), que continua separado, só para a viagem do Jacó e do Kaique.
 
-**Status:** em construção · **Versão atual:** 3.4.0 ([histórico](#histórico-de-versões))
+**Status:** em construção · **Versão atual:** 3.4.1 ([histórico](#histórico-de-versões))
 
 ## O que o app vai ter
 
@@ -45,6 +45,7 @@ trips/{id}/private/{uid}/prep    meus gastos (só a própria conta)
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| **3.4.1** | 08/12/2026 | **Postos e perto do pernoite mais leves:** consultas ao Overpass em trechos menores (70 km, 28 pontos), espera de 22 s por servidor e trava de 40 s (a espera curta da 3.3.2 derrubava consultas que o servidor ainda ia responder) |
 | **3.4.0** | 08/12/2026 | **Durante a viagem e perto do pernoite:** seção “Perto do pernoite” (pousadas, comida e passeios do OpenStreetMap via Overpass, raio de 2 a 20 km, usar como hospedagem ou marcar no mapa) · “Saí agora” e “Cheguei” por dia com hodômetro e planejado × realizado no Resumo · abastecimento rápido e cartão de abastecimentos reais por moto · diário com fotos e rastro do GPS tracejado no mapa · avisos ao grupo de saída, chegada e parada |
 | **3.3.2** | 08/12/2026 | **Ajustes do roadbook e dos postos:** caderno com folha cheia, letra maior e canetas de cores variadas, títulos em caixa alta · capa e dia 1 na mesma página · notas separadas por frase · consulta de postos com espera curta e “Tentar de novo” imediato (a fila da 3.3.1 podia prender em “calculando…”) · mesmo total de km na placa e na capa |
 | **3.3.1** | 08/12/2026 | **Atalhos e roadbook:** fileira de atalhos no pé de cada tela e “voltar” direto ao Início · **roadbook estilo caderno** (ou limpo), um dia por folha, caminho em duas colunas, texto justificado e horas/km em negrito, capa sem folha vazia · placa com a seta da marca · Início com mapa do dia no computador · postos consultados em fila, com novas tentativas e servidor reserva · planejado × realizado em tabela |
