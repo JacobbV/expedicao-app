@@ -1340,7 +1340,7 @@ function vRoadbook() {
         ${hasRoute(d) || d.saida ? `<div class="rbbox"><div class="rblabel">Horário</div><div>${d.saida ? `Saída <b>${hhmm(toH(d.saida))}</b>` : "Saída —"}${ar != null && isRoad(d) ? ` — chegada <b>~${hhmm(ar)}</b>` : ""}${isRoad(d) && dayHours(d) ? ` — <b>${dur(dayHours(d))}</b> de estrada` : ""}${d.trilha ? ` — trilha ${esc(d.trilha)}` : ""}${d.terra ? " — tem trecho de terra" : ""}</div></div>` : ""}
         ${hasRoute(d) ? `
         ${st.length > 1 ? `<div class="rbbox"><div class="rblabel">Caminho</div><div class="rbpath">${st.map((s, k) => `<span><b>${esc(s.name)}</b><small>${k === 0 ? "saída " : s.km ? "km " + num(s.km) + " — " : ""}~${hhmm(s.eta)}</small></span>`).join("")}</div></div>` : ""}
-        <div class="rbbox"><div class="rblabel">Abastecimento</div><div data-fuel="${d.id}" data-compact="1">—</div></div>` : ""}
+        <div class="rbbox"><div class="rblabel">Abastecimento</div><div data-fuel="${d.id}" data-compact="1"><span class="muted">calculando…</span></div></div>` : ""}
         <div class="rbbox"><div class="rblabel">Tempo</div><div data-wx="${d.id}">—</div></div>
         ${rbPoints(d)}
         <div class="rbbox"><div class="rblabel">Pernoite</div><div>${lg ? `<b>${esc(lg.nome)}</b>${[lg.end || lg.cidade, lg.tel, nightOf(lg, d)].filter(Boolean).map(x => " — " + esc(x)).join("")}${lodgeExtras(lg) ? " — " + lodgeExtras(lg) : ""}` : esc(d.pernoite || "—")}</div></div>
