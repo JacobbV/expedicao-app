@@ -117,7 +117,7 @@ const lodgeExtras = l => [l.checkin ? `check-in ${esc(l.checkin)}` : "", l.garag
 const nightOf = (l, d) => nights(l) > 1 ? `noite ${d.i - lodgeIdx(l) + 1} de ${nights(l)}` : "";
 function pernoiteHTML(d) {
   const lg = lodgingFor(d);
-  if (!lg) return `${d.pernoite ? `🛏️ ${esc(d.pernoite)} ` : ""}<button class="linkbtn" data-t="newLodge" data-v="${d.id}">${d.pernoite ? "+ escolher a hospedagem" : "+ hospedagem"}</button> <a class="linkbtn" href="${link("perto", d.id + "/dormir")}">ver o que tem perto</a>`;
+  if (!lg) return `${d.pernoite ? `🛏️ ${esc(d.pernoite)} ` : ""}<button class="linkbtn" data-t="newLodge" data-v="${d.id}">${d.pernoite ? "+ escolher a hospedagem" : "+ hospedagem"}</button> <a class="linkbtn" href="${link("perto", d.id + "~dormir")}">ver o que tem perto</a>`;
   const sub = [lg.end || lg.cidade, lg.valor ? brl(lg.valor) + (nights(lg) > 1 ? ` (${nights(lg)} noites)` : "") : "", nightOf(lg, d), lodgeExtras(lg)].filter(Boolean);
   return `<div>🛏️ <b>${esc(lg.nome)}</b> <span class="chip ${lg.status === "ideia" ? "" : "ok"}">${STATUS[lg.status] || "Opção"}</span></div>
     ${sub.length ? `<div class="small muted">${sub.map(x => x.includes("<") ? x : esc(x)).join(" · ")}</div>` : ""}
@@ -1176,7 +1176,7 @@ function vHospedagem() {
     ${ds.length ? ds.map(d => { const ls2 = lodgingsFor(d); return `<div class="card"><div class="between"><b>Noite do dia ${d.n}${d.date ? " · " + fmtDW(d.date) : ""}</b><span class="muted small">${esc(dayPlace(d) || "")}</span></div>
       ${ls2.length ? ls2.map(l => `<button class="lodge" data-t="editLodge" data-id="${l.id}"><div><b>${esc(l.nome)}</b><small>${[l.end || l.cidade, l.valor ? brl(l.valor) : "", nightOf(l, d), l.tel].filter(Boolean).map(esc).join(" · ")}${lodgeExtras(l) ? " · " + lodgeExtras(l) : ""}</small></div><span class="chip ${l.status === "ideia" ? "" : "ok"}">${STATUS[l.status] || "Opção"}</span></button>`).join("")
         : `<p class="muted small" style="margin:0">${d.pernoite ? "Anotado no roteiro: " + esc(d.pernoite) : "Nada ainda."}</p>`}
-      <div class="row"><button class="btn sm" data-t="newLodge" data-v="${d.id}">+ Opção para esta noite</button><a class="btn sm" href="${link("perto", d.id + "/dormir")}">Ver pousadas perto</a></div></div>`; }).join("") : `<div class="card"><p class="muted" style="margin:0">Monte o roteiro primeiro: as noites seguem os dias.</p></div>`}
+      <div class="row"><button class="btn sm" data-t="newLodge" data-v="${d.id}">+ Opção para esta noite</button><a class="btn sm" href="${link("perto", d.id + "~dormir")}">Ver pousadas perto</a></div></div>`; }).join("") : `<div class="card"><p class="muted" style="margin:0">Monte o roteiro primeiro: as noites seguem os dias.</p></div>`}
     <p class="muted small">Gasto com hospedagem entra na divisão quando você lança em Gastos. Aqui é só o planejamento.</p>
   </div>`;
 }
@@ -1211,29 +1211,31 @@ let nearR = 5000;
 const nightDays = () => days().filter(d => d.tipo !== "descanso" || d.geo?.pts?.length).filter(d => d.geo?.pts?.length);
 const dayEnd = d => { const q = d.geo?.pts; return q?.length ? q[q.length - 1] : null; };
 function vPerto(extra) {
-  const [dId, kind0] = (extra || "").split("/"), ds = nightDays();
+  const [dId, kind0] = (extra || "").split("~"), ds = nightDays();
   const d = ds.find(x => x.id === dId) || (focusDay() && ds.find(x => x.id === focusDay().id)) || ds[0], kind = NEAR_L[kind0] ? kind0 : "dormir";
   if (!d) return `<div class="view narrow">${back()}<h2>Perto do pernoite</h2><div class="card"><p class="muted" style="margin:0">Monte o caminho do dia (com as paradas e a rota calculada) para o app saber onde você vai dormir.</p></div></div>`;
   return `<div class="view narrow">${back()}<h2>Perto do pernoite</h2>
-    <div class="chips">${ds.map(x => `<a class="chipb" data-rp="1" aria-pressed="${x.id === d.id}" href="${link("perto", x.id + "/" + kind)}">Dia ${x.n}</a>`).join("")}</div>
-    <p class="muted small" style="margin:0 0 8px">Chegada do dia ${d.n}: <b>${esc(d.destino || dayPlace(d) || "")}</b>${d.pernoite ? " · pernoite anotado: " + esc(d.pernoite) : ""}</p>
-    <div class="chips">${Object.entries(NEAR_L).map(([k, [l]]) => `<a class="chipb" data-rp="1" aria-pressed="${k === kind}" href="${link("perto", d.id + "/" + k)}">${l}</a>`).join("")}</div>
+    <div class="chips">${ds.map(x => `<a class="chipb" data-rp="1" aria-pressed="${x.id === d.id}" href="${link("perto", x.id + "~" + kind)}">Dia ${x.n}</a>`).join("")}</div>
+    <p class="muted small" style="margin:0 0 8px">Chegada do dia ${d.n}: <b>${esc(d.destino || dayPlace(d) || "")}</b> · as distâncias são contadas a partir do centro desta cidade, não de onde você está${d.pernoite ? " · pernoite anotado: " + esc(d.pernoite) : ""}</p>
+    <div class="chips">${Object.entries(NEAR_L).map(([k, [l]]) => `<a class="chipb" data-rp="1" aria-pressed="${k === kind}" href="${link("perto", d.id + "~" + k)}">${l}</a>`).join("")}</div>
     <div class="row" style="margin:8px 0"><label class="small muted">Raio</label><select id="nearR" data-day="${d.id}" data-kind="${kind}">${[[2000, "2 km"], [5000, "5 km"], [10000, "10 km"], [20000, "20 km"]].map(([v, l]) => `<option value="${v}" ${v === nearR ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div id="nearList" data-day="${d.id}" data-kind="${kind}"><p class="muted center pad">Procurando no OpenStreetMap…</p></div>
     <p class="muted small">Lugares cadastrados por voluntários no OpenStreetMap (© colaboradores do OpenStreetMap, ODbL). O app não mostra nota nem preço: confirme horário e valor por telefone ou WhatsApp antes de ir.</p></div>`;
 }
 const nearCache = new Map();
+// celular brasileiro: 9 dígitos começando com 9 depois do DDD (fixo não tem WhatsApp)
+const isMobileNum = t => { let n = (t || "").replace(/\D/g, ""); if (n.startsWith("55") && n.length > 11) n = n.slice(2); return n.length === 11 && n[2] === "9" || n.length === 9 && n[0] === "9"; };
 async function fillNear() {
   const box = $("#nearList"); if (!box) return;
   const sel = $("#nearR"); if (sel && !sel.dataset.on) { sel.dataset.on = "1"; sel.addEventListener("change", () => { nearR = +sel.value; $("#nearList").innerHTML = `<p class="muted center pad">Procurando no OpenStreetMap…</p>`; fillNear(); }); }
   const d = days().find(x => x.id === box.dataset.day), kind = box.dataset.kind, c = d && dayEnd(d); if (!c) return;
-  const list = await placesNear(c.lat, c.lng, kind, nearR); if (!box.isConnected || box.dataset.day !== d.id || box.dataset.kind !== kind) return;
+  const rq = nearR, list = await placesNear(c.lat, c.lng, kind, rq); if (!box.isConnected || box.dataset.day !== d.id || box.dataset.kind !== kind || rq !== nearR) return;
   if (list == null) { box.innerHTML = `<div class="card"><p style="margin:0">Não consegui consultar o OpenStreetMap agora. Sem sinal ou servidor ocupado.</p><button class="btn sm" data-t="nearRetry" style="margin-top:8px">Tentar de novo</button></div>`; return; }
   if (!list.length) { box.innerHTML = `<div class="card"><p class="muted" style="margin:0">Nada cadastrado neste raio. Aumente o raio ou procure no Google Maps pelo botão abaixo.</p><a class="btn sm" style="margin-top:8px" href="https://www.google.com/maps/search/${encodeURIComponent(kind === "dormir" ? "pousada" : kind === "comer" ? "restaurante" : "pontos turísticos")}/@${c.lat},${c.lng},13z" target="_blank" rel="noopener">Procurar no Google Maps</a></div>`; return; }
   nearCache.set(d.id + kind, list);
-  box.innerHTML = list.map((x, i) => `<div class="card"><div class="between"><b>${esc(x.name)}</b><span class="chip">${(x.km < 1 ? Math.round(x.km * 1000) + " m" : num(x.km, 1) + " km")}</span></div>
+  box.innerHTML = list.map((x, i) => `<div class="card"><div class="between"><b>${esc(x.name)}</b><span class="chip">${(x.km < 1 ? Math.round(x.km * 1000) + " m" : num(x.km, 1) + " km")} do centro</span></div>
     <div class="small muted">${[x.type, x.addr, x.city].filter(Boolean).map(esc).join(" · ")}${x.h ? " · " + esc(x.h) : ""}</div>
-    <div class="row" style="margin-top:6px"><a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}" target="_blank" rel="noopener">Abrir no mapa</a>${x.tel ? `<a class="btn sm" href="${waHref(x.tel)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}${x.site && /^https?:/.test(x.site) ? `<a class="btn sm" href="${esc(x.site)}" target="_blank" rel="noopener">Site</a>` : ""}
+    <div class="row" style="margin-top:6px"><a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}" target="_blank" rel="noopener">Abrir no mapa</a>${x.tel ? (isMobileNum(x.tel) ? `<a class="btn sm" href="${waHref(x.tel)}" target="_blank" rel="noopener">WhatsApp</a>` : `<a class="btn sm" href="${telHref(x.tel)}">Ligar</a>`) : ""}${x.site && /^https?:/.test(x.site) ? `<a class="btn sm" href="${esc(x.site)}" target="_blank" rel="noopener">Site</a>` : ""}
     ${kind === "dormir" ? `<button class="btn sm primary" data-t="nearLodge" data-i="${i}">Usar como hospedagem</button>` : ""}<button class="btn sm" data-t="nearPin" data-i="${i}">Marcar no mapa</button></div></div>`).join("");
 }
 
@@ -1328,7 +1330,7 @@ function vRoadbook() {
   ps.textContent = fmt === "10x15" ? "@media print { @page { size: 100mm 150mm; margin: 5mm; } }" : "@media print { @page { size: A4; margin: 10mm; } }";
   const seg = (key, cur, opts) => `<div class="seg sm" style="max-width:320px">${opts.map(([k, l]) => `<button type="button" data-t="${key}" data-v="${k}" aria-pressed="${cur === k}">${l}</button>`).join("")}</div>`;
   return `<div class="view rbview">
-    <div class="noprint">${back()}<div class="between"><h2>Roadbook</h2><button class="btn primary sm" data-t="print">${ico("imprimir")} Imprimir ou salvar PDF</button></div>
+    <div class="noprint">${back()}<div class="between"><h2>Roadbook</h2><button class="btn primary sm" data-t="print">${ico("imprimir")} Imprimir / PDF</button></div>
       <div class="rbopts">${seg("rbFmt", fmt, [["a4", "Folha A4"], ["10x15", "Cartão 10×15"]])}${seg("rbSty", sty, [["caderno", "Caderno"], ["limpo", "Limpo"]])}</div>
       <p class="muted small" style="margin:0">Cada dia cabe em uma folha. No celular, escolha “Salvar como PDF” na hora de imprimir. O 10×15 cabe no bolso do tanque ou no porta-mapa.</p></div>
     <div class="rb">
