@@ -1229,11 +1229,14 @@ async function fillNear() {
   const box = $("#nearList"); if (!box) return;
   const sel = $("#nearR"); if (sel && !sel.dataset.on) { sel.dataset.on = "1"; sel.addEventListener("change", () => { nearR = +sel.value; $("#nearList").innerHTML = `<p class="muted center pad">Procurando no OpenStreetMap…</p>`; fillNear(); }); }
   const d = days().find(x => x.id === box.dataset.day), kind = box.dataset.kind, c = d && dayEnd(d); if (!c) return;
-  const rq = nearR, list = await placesNear(c.lat, c.lng, kind, rq); if (!box.isConnected || box.dataset.day !== d.id || box.dataset.kind !== kind || rq !== nearR) return;
+  const rq = nearR; let list = null;
+  // tenta até 3 vezes, avisando na tela (o servidor público às vezes engasga e responde na segunda)
+  for (let i = 1; i <= 3; i++) { list = await placesNear(c.lat, c.lng, kind, rq); if (list != null || !box.isConnected || rq !== nearR) break; if (i < 3) { box.innerHTML = `<p class="muted center pad">O servidor do mapa não respondeu. Tentando de novo (${i + 1} de 3)…</p>`; await new Promise(r => setTimeout(r, 2500)); } }
   if (list == null) { box.innerHTML = `<div class="card"><p style="margin:0">Não consegui consultar o OpenStreetMap agora. Sem sinal ou servidor ocupado.</p><button class="btn sm" data-t="nearRetry" style="margin-top:8px">Tentar de novo</button></div>`; return; }
   if (!list.length) { box.innerHTML = `<div class="card"><p class="muted" style="margin:0">Nada cadastrado neste raio. Aumente o raio ou procure no Google Maps pelo botão abaixo.</p><a class="btn sm" style="margin-top:8px" href="https://www.google.com/maps/search/${encodeURIComponent(kind === "dormir" ? "pousada" : kind === "comer" ? "restaurante" : "pontos turísticos")}/@${c.lat},${c.lng},13z" target="_blank" rel="noopener">Procurar no Google Maps</a></div>`; return; }
   nearCache.set(d.id + kind, list);
-  box.innerHTML = list.map((x, i) => `<div class="card"><div class="between"><b>${esc(x.name)}</b><span class="chip">${(x.km < 1 ? Math.round(x.km * 1000) + " m" : num(x.km, 1) + " km")} do centro</span></div>
+  const stale = list.stale ? `<div class="note">Sem resposta do mapa agora: esta é a última lista guardada, de ${fmtD(new Date(list.stale).toISOString().slice(0, 10))}. Toque em “Tentar de novo” para atualizar.<br><button class="btn sm" data-t="nearRetry" style="margin-top:6px">Tentar de novo</button></div>` : "";
+  box.innerHTML = stale + list.map((x, i) => `<div class="card"><div class="between"><b>${esc(x.name)}</b><span class="chip">${(x.km < 1 ? Math.round(x.km * 1000) + " m" : num(x.km, 1) + " km")} do centro</span></div>
     <div class="small muted">${[x.type, x.addr, x.city].filter(Boolean).map(esc).join(" · ")}${x.h ? " · " + esc(x.h) : ""}</div>
     <div class="row" style="margin-top:6px"><a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}" target="_blank" rel="noopener">Abrir no mapa</a>${x.tel ? (isMobileNum(x.tel) ? `<a class="btn sm" href="${waHref(x.tel)}" target="_blank" rel="noopener">WhatsApp</a>` : `<a class="btn sm" href="${telHref(x.tel)}">Ligar</a>`) : ""}${x.site && /^https?:/.test(x.site) ? `<a class="btn sm" href="${esc(x.site)}" target="_blank" rel="noopener">Site</a>` : ""}
     ${kind === "dormir" ? `<button class="btn sm primary" data-t="nearLodge" data-i="${i}">Usar como hospedagem</button>` : ""}<button class="btn sm" data-t="nearPin" data-i="${i}">Marcar no mapa</button></div></div>`).join("");
@@ -1330,7 +1333,7 @@ function vRoadbook() {
   ps.textContent = fmt === "10x15" ? "@media print { @page { size: 100mm 150mm; margin: 5mm; } }" : "@media print { @page { size: A4; margin: 10mm; } }";
   const seg = (key, cur, opts) => `<div class="seg sm" style="max-width:320px">${opts.map(([k, l]) => `<button type="button" data-t="${key}" data-v="${k}" aria-pressed="${cur === k}">${l}</button>`).join("")}</div>`;
   return `<div class="view rbview">
-    <div class="noprint">${back()}<div class="between"><h2>Roadbook</h2><button class="btn primary sm" data-t="print">${ico("imprimir")} Imprimir / PDF</button></div>
+    <div class="noprint">${back()}<div class="between"><h2>Roadbook</h2><button class="btn primary sm printbtn" data-t="print" aria-label="Imprimir ou salvar PDF">${ico("imprimir")}<span class="plab"> Imprimir / PDF</span></button></div>
       <div class="rbopts">${seg("rbFmt", fmt, [["a4", "Folha A4"], ["10x15", "Cartão 10×15"]])}${seg("rbSty", sty, [["caderno", "Caderno"], ["limpo", "Limpo"]])}</div>
       <p class="muted small" style="margin:0">Cada dia cabe em uma folha. No celular, escolha “Salvar como PDF” na hora de imprimir. O 10×15 cabe no bolso do tanque ou no porta-mapa.</p></div>
     <div class="rb">

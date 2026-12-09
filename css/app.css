@@ -627,3 +627,5 @@ a.chipb { text-decoration: none; display: inline-block; }
 .actiontoast { display: flex; gap: 12px; align-items: center; } .actiontoast .linkbtn { color: #ffd54a; font-weight: 800; }
 .dccard .row { margin: 4px 0; } .lastal { margin-bottom: 12px; }
 .pgrid.sm { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin-top: 6px; }
+.printbtn { white-space: nowrap; }
+@media (max-width: 560px) { .printbtn { padding: 8px 12px; min-height: 0; } .printbtn .plab { display: none; } .printbtn svg { width: 22px; height: 22px; } }

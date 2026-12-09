@@ -160,15 +160,15 @@ function thin(line, n) { if (line.length <= n) return line; const out = [], step
 /* ---------- postos no caminho ---------- */
 // Postos (amenity=fuel) a até ~2 km da estrada, com a distância desde a saída.
 // A rota é consultada em trechos de até ~120 km (servidor público aguenta melhor) e há um servidor reserva.
-const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.openstreetmap.fr/api/interpreter"];
 // Uma consulta por vez (o servidor público recusa rajadas) e, se falhar, tenta de novo com espera crescente.
 let opQueue = Promise.resolve(), opDownUntil = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Uma consulta por vez (o servidor público recusa rajadas). Espera curta: se todos os servidores falham,
 // as próximas consultas desistem na hora por 90 s, para a tela não ficar presa em "calculando…".
-function overpass(q) {
+function overpass(q, force) {
   const run = async () => {
-    if (Date.now() < opDownUntil) throw new Error("overpass");
+    if (!force && Date.now() < opDownUntil) throw new Error("overpass");
     for (let round = 0; round < 1; round++) {
       for (const url of OVERPASS) {
         try {
@@ -178,7 +178,7 @@ function overpass(q) {
       }
       if (round === 0) await sleep(1200);
     }
-    opDownUntil = Date.now() + 40000;
+    if (!force) opDownUntil = Date.now() + 40000;
     throw new Error("overpass");
   };
   const p = opQueue.then(run, run);
@@ -229,10 +229,11 @@ export function placesNear(lat, lng, kind, r = 5000) {
   const cfg = NEAR[kind]; if (!cfg) return Promise.resolve([]);
   const key = `near1:${kind}:${lat.toFixed(3)},${lng.toFixed(3)}:${r}`;
   const c = getC(key); if (c && Date.now() - c.ts < 7 * 864e5) return Promise.resolve(c.list);
+  const stale = () => { if (c?.list) { const l = c.list.slice(); l.stale = c.ts; return l; } return null; };
   return once(key, async () => {
     try {
       const body = cfg.sel.map(f => `node(around:${r},${lat},${lng})${f};way(around:${r},${lat},${lng})${f};`).join("");
-      const j = await overpass(`[out:json][timeout:25];(${body});out center tags 120;`);
+      const j = await overpass(`[out:json][timeout:20];(${body});out center tags 80;`, true);
       const seen = new Set(), list = [];
       (j.elements || []).forEach(e => {
         const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, t = e.tags || {}; const name = t.name || t.brand;
@@ -241,7 +242,7 @@ export function placesNear(lat, lng, kind, r = 5000) {
       });
       list.sort((a, b) => a.km - b.km);
       const out = list.slice(0, 40); setC(key, { ts: Date.now(), list: out }); return out;
-    } catch (e) { return null; }
+    } catch (e) { return stale(); }
   });
 }
 export const forgetFuel = () => { opDownUntil = 0; };   // "Tentar de novo" volta a consultar na hora
